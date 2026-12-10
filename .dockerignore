@@ -6,6 +6,7 @@ cache
 logs
 node_modules
 plugins
+docs
 config.json
 translation_corrections.json
 docker-compose*.yml

@@ -2,6 +2,8 @@
 
 一个轻量、高性能的开源 **LLM 多语言反代翻译引擎**。无需修改原网站代码，只需配置好目标域名与任意 OpenAI 兼容的翻译接口，即可把**任意网站**变成支持 25+ 种语言、SEO 友好的多语言版本（如 `zh.yourdomain.com`、`ja.yourdomain.com`、`en.yourdomain.com`）。
 
+> 完整功能说明、HTML 跳过翻译标记、多站点别名、SEO、缓存机制与 FAQ 请见：[功能详细文档（docs/FEATURES.md）](docs/FEATURES.md)。
+
 ## 核心特性
 
 - **零侵入多语言化**：通过子域名反向代理，实时解析并翻译 HTML 页面内容，静态资源与非 HTML 请求自动透传。
@@ -201,6 +203,8 @@ server {
   <a href="https://zh.yourdomain.com">简体中文</a>
   <a href="https://ja.yourdomain.com">日本語</a>
 </div>
+
+更多 HTML 跳过规则（`skipTags`、`ignorePaths`、内置数字/哈希/邮箱/网址智能跳过与脏译文拦截）详见 [功能详细文档](docs/FEATURES.md#1-html-翻译范围与跳过标记)。
 ```
 
 ---
