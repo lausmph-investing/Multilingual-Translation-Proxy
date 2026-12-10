@@ -48,8 +48,8 @@ Usage:
   ./deploy.sh [command] [options]
 
 Commands:
-  install | up      Initialize config/env if needed, build/pull and start container (default)
-  update            Pull latest git code (if git repo), rebuild/pull and restart container
+  install | up      Initialize config/env if needed, pull/build and start container (default)
+  update            Pull latest git code (if git repo), pull/rebuild image and restart
   reconfigure       Re-run interactive .env setup (ports, bind address, memory, network) and redeploy
   restart           Restart container and wait for health check
   stop | down       Stop and remove container
@@ -72,11 +72,11 @@ EOF
 COMPOSE_MODE=""
 detect_docker() {
   if ! command -v docker >/dev/null 2>&1; then
-    err "未检测到 docker，请先安装 Docker。"
+    err "docker command not found. Please install Docker first."
     exit 1
   fi
   if ! docker info >/dev/null 2>&1; then
-    err "无法连接 Docker 守护进程，请确认 Docker 已启动且当前用户有执行权限。"
+    err "Cannot connect to Docker daemon. Ensure Docker is running and your user has permission."
     exit 1
   fi
   if docker compose version >/dev/null 2>&1; then
@@ -84,7 +84,7 @@ detect_docker() {
   elif command -v docker-compose >/dev/null 2>&1; then
     COMPOSE_MODE="v1"
   else
-    err "未检测到 docker compose 或 docker-compose，请先安装 Docker Compose。"
+    err "Neither 'docker compose' nor 'docker-compose' found. Please install Docker Compose."
     exit 1
   fi
 }
@@ -102,7 +102,6 @@ run_compose() {
 }
 
 load_env() {
-  # Preserve caller-supplied env overrides
   local caller_container="${CONTAINER_NAME:-}"
   local caller_image="${IMAGE_NAME:-}"
   local caller_proxy_port="${PROXY_PORT:-}"
@@ -193,23 +192,23 @@ ensure_files() {
   mkdir -p "$SCRIPT_DIR/cache" "$SCRIPT_DIR/logs"
 
   if [ -d "$SCRIPT_DIR/config.json" ]; then
-    err "检测到 $SCRIPT_DIR/config.json 是一个目录（通常是未创建文件直接启动 Docker 导致）。"
-    err "请先执行: rm -rf '$SCRIPT_DIR/config.json' 后重新运行 ./deploy.sh"
+    err "$SCRIPT_DIR/config.json is a directory (often created when Docker runs before config.json exists)."
+    err "Fix: rm -rf '$SCRIPT_DIR/config.json' and re-run ./deploy.sh"
     exit 1
   fi
   if [ -d "$SCRIPT_DIR/translation_corrections.json" ]; then
-    err "检测到 $SCRIPT_DIR/translation_corrections.json 是一个目录。"
-    err "请先执行: rm -rf '$SCRIPT_DIR/translation_corrections.json' 后重新运行 ./deploy.sh"
+    err "$SCRIPT_DIR/translation_corrections.json is a directory."
+    err "Fix: rm -rf '$SCRIPT_DIR/translation_corrections.json' and re-run ./deploy.sh"
     exit 1
   fi
 
   if [ ! -f "$SCRIPT_DIR/config.json" ]; then
     if [ ! -f "$SCRIPT_DIR/config.example.json" ]; then
-      err "缺少 config.example.json，无法初始化 config.json。"
+      err "Missing config.example.json; cannot initialize config.json."
       exit 1
     fi
     cp "$SCRIPT_DIR/config.example.json" "$SCRIPT_DIR/config.json"
-    info "已从 config.example.json 初始化 config.json"
+    info "Initialized config.json from config.example.json"
   fi
 
   if [ ! -f "$SCRIPT_DIR/translation_corrections.json" ]; then
@@ -218,7 +217,7 @@ ensure_files() {
     else
       echo "{}" > "$SCRIPT_DIR/translation_corrections.json"
     fi
-    info "已初始化 translation_corrections.json"
+    info "Initialized translation_corrections.json"
   fi
 }
 
@@ -234,37 +233,36 @@ prompt_setup_if_needed() {
   fi
 
   if [ "$need_env_prompt" -eq 1 ] && [ "$is_tty" -eq 1 ]; then
-    title "配置部署参数 (直接回车使用默认值)"
-    read -r -p "容器名称 [${CONTAINER_NAME}]: " inp; [ -n "$inp" ] && CONTAINER_NAME="$inp"
-    read -r -p "翻译代理端口 [${PROXY_PORT}]: " inp; [ -n "$inp" ] && PROXY_PORT="$inp"
-    read -r -p "管理后台端口 [${ADMIN_PORT}]: " inp; [ -n "$inp" ] && ADMIN_PORT="$inp"
-    read -r -p "管理后台监听地址 (建议 127.0.0.1，需外网直连填 0.0.0.0) [${ADMIN_BIND}]: " inp; [ -n "$inp" ] && ADMIN_BIND="$inp"
-    read -r -p "Node 内存上限 MB (缓存>1GB建议 8192) [${MAX_OLD_SPACE_SIZE}]: " inp; [ -n "$inp" ] && MAX_OLD_SPACE_SIZE="$inp"
-    read -r -p "加入已有 Docker 外部网络 (例如 web-common，留空使用默认网络) [${DOCKER_NETWORK}]: " inp; [ -n "$inp" ] && DOCKER_NETWORK="$inp"
+    title "Deployment Configuration (press Enter to accept default)"
+    read -r -p "Container name [${CONTAINER_NAME}]: " inp; [ -n "$inp" ] && CONTAINER_NAME="$inp"
+    read -r -p "Proxy port [${PROXY_PORT}]: " inp; [ -n "$inp" ] && PROXY_PORT="$inp"
+    read -r -p "Admin panel port [${ADMIN_PORT}]: " inp; [ -n "$inp" ] && ADMIN_PORT="$inp"
+    read -r -p "Admin bind address (127.0.0.1 recommended, 0.0.0.0 for LAN/public) [${ADMIN_BIND}]: " inp; [ -n "$inp" ] && ADMIN_BIND="$inp"
+    read -r -p "Node max-old-space-size MB (use 8192 for >1GB cache) [${MAX_OLD_SPACE_SIZE}]: " inp; [ -n "$inp" ] && MAX_OLD_SPACE_SIZE="$inp"
+    read -r -p "External Docker network to attach (e.g. web-common, blank for default) [${DOCKER_NETWORK}]: " inp; [ -n "$inp" ] && DOCKER_NETWORK="$inp"
   fi
 
   save_env
 
-  # Initialize admin password if empty in config.json
   local cur_pw
   cur_pw="$(get_config_admin_password)"
   if [ -z "$cur_pw" ]; then
     if [ -n "${ADMIN_PASSWORD:-}" ]; then
       set_config_admin_password "$ADMIN_PASSWORD"
-      info "已使用环境变量 ADMIN_PASSWORD 初始化管理后台密码。"
+      info "Initialized admin password from ADMIN_PASSWORD environment variable."
     elif [ "$is_tty" -eq 1 ]; then
       local entered_pw=""
-      read -r -p "设置管理后台登录密码 (直接回车自动生成随机强密码): " entered_pw
+      read -r -p "Admin panel password (press Enter to auto-generate a strong password): " entered_pw
       if [ -z "$entered_pw" ]; then
         entered_pw="$(generate_password)"
         GENERATED_PASSWORD="$entered_pw"
       fi
       set_config_admin_password "$entered_pw"
-      info "已将管理后台密码写入 config.json。"
+      info "Saved admin password to config.json."
     else
       GENERATED_PASSWORD="$(generate_password)"
       set_config_admin_password "$GENERATED_PASSWORD"
-      info "非交互模式已自动生成管理后台初始密码并写入 config.json。"
+      info "Generated random admin password and saved to config.json."
     fi
   fi
 }
@@ -273,9 +271,9 @@ sync_network_override() {
   local net_file="$SCRIPT_DIR/docker-compose.network.yml"
   if [ -n "$DOCKER_NETWORK" ]; then
     if ! docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1; then
-      warn "Docker 外部网络 '${DOCKER_NETWORK}' 不存在，正在自动创建..."
+      warn "Docker network '${DOCKER_NETWORK}' does not exist; creating it..."
       docker network create "$DOCKER_NETWORK" >/dev/null
-      info "已创建 Docker 网络: ${DOCKER_NETWORK}"
+      info "Created Docker network: ${DOCKER_NETWORK}"
     fi
     cat > "$net_file" <<EOF
 services:
@@ -296,47 +294,47 @@ EOF
 wait_for_health() {
   local timeout="${HEALTH_TIMEOUT:-120}"
   local elapsed=0
-  info "正在等待容器 ${CONTAINER_NAME} 加载缓存并就绪（最长等待 ${timeout}s）..."
+  info "Waiting for container ${CONTAINER_NAME} to load cache and become ready (timeout: ${timeout}s)..."
 
   while [ "$elapsed" -lt "$timeout" ]; do
     local state
     state="$(docker inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || echo "missing")"
     if [ "$state" = "exited" ] || [ "$state" = "dead" ] || [ "$state" = "missing" ]; then
-      err "容器 ${CONTAINER_NAME} 启动失败（当前状态: ${state}），最近日志如下："
+      err "Container ${CONTAINER_NAME} failed to start (state: ${state}). Recent logs:"
       docker logs --tail 40 "$CONTAINER_NAME" 2>&1 || true
       exit 1
     fi
 
     if docker exec "$CONTAINER_NAME" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/_proxy_health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
-      info "容器 ${CONTAINER_NAME} 健康检查通过（耗时 ${elapsed}s）！"
+      info "Container ${CONTAINER_NAME} is healthy (${elapsed}s)!"
       return 0
     fi
 
     sleep 2
     elapsed=$((elapsed + 2))
     if [ $((elapsed % 10)) -eq 0 ]; then
-      info "仍在加载缓存/启动中... (${elapsed}s/${timeout}s)"
+      info "Still loading cache / starting... (${elapsed}s/${timeout}s)"
     fi
   done
 
-  warn "等待超过 ${timeout}s 仍未收到健康响应（大缓存可能仍在加载），最近日志："
+  warn "Timed out after ${timeout}s waiting for health check (large cache may still be loading). Recent logs:"
   docker logs --tail 25 "$CONTAINER_NAME" 2>&1 || true
   return 1
 }
 
 print_summary() {
-  title "部署完成"
-  echo -e "  容器名称 : ${BOLD}${CONTAINER_NAME}${RESET}"
-  echo -e "  翻译代理 : ${CYAN}http://${PROXY_BIND}:${PROXY_PORT}${RESET}  (健康检查: /_proxy_health)"
-  echo -e "  管理后台 : ${CYAN}http://${ADMIN_BIND}:${ADMIN_PORT}${RESET}"
+  title "Deployment Ready"
+  echo -e "  Container   : ${BOLD}${CONTAINER_NAME}${RESET}"
+  echo -e "  Proxy URL   : ${CYAN}http://${PROXY_BIND}:${PROXY_PORT}${RESET}  (health: /_proxy_health)"
+  echo -e "  Admin Panel : ${CYAN}http://${ADMIN_BIND}:${ADMIN_PORT}${RESET}"
   if [ -n "$DOCKER_NETWORK" ]; then
-    echo -e "  附加网络 : ${DOCKER_NETWORK}"
+    echo -e "  Network     : ${DOCKER_NETWORK}"
   fi
   if [ -n "$GENERATED_PASSWORD" ]; then
-    echo -e "  ${YELLOW}${BOLD}初始后台密码 : ${GENERATED_PASSWORD}${RESET}  (已保存至 config.json，请妥善记录)"
+    echo -e "  ${YELLOW}${BOLD}Initial Admin Password : ${GENERATED_PASSWORD}${RESET}  (saved in config.json)"
   fi
   echo ""
-  echo -e "  常用命令 : ./deploy.sh status | logs | update | restart | stop"
+  echo -e "  Commands    : ./deploy.sh status | logs | update | restart | stop"
 }
 
 cmd_up() {
@@ -344,16 +342,16 @@ cmd_up() {
   prompt_setup_if_needed
   sync_network_override
 
-  title "启动容器 ${CONTAINER_NAME}"
+  title "Starting ${CONTAINER_NAME}"
   if [ "$USE_BUILD" -eq 1 ]; then
-    info "正在从本地 Dockerfile 构建并启动容器 ${CONTAINER_NAME} ..."
+    info "Building locally from Dockerfile and starting ${CONTAINER_NAME}..."
     run_compose up -d --build --remove-orphans
   else
-    info "正在从 GHCR 拉取预构建镜像 ${IMAGE_NAME} ..."
+    info "Pulling prebuilt image ${IMAGE_NAME}..."
     if run_compose pull; then
       run_compose up -d --no-build --remove-orphans
     else
-      warn "拉取远程镜像失败，自动回退为本地 Dockerfile 构建..."
+      warn "Failed to pull remote image; falling back to local Dockerfile build..."
       run_compose up -d --build --remove-orphans
     fi
   fi
@@ -363,12 +361,12 @@ cmd_up() {
 }
 
 cmd_update() {
-  title "更新 Multilingual Translation Proxy"
+  title "Updating Multilingual Translation Proxy"
   if [ -d "$SCRIPT_DIR/.git" ]; then
     if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-      warn "检测到本地已跟踪文件有未提交修改，跳过 git pull（将使用当前本地代码部署）。"
+      warn "Local tracked files have uncommitted changes; skipping git pull."
     else
-      info "正在拉取最新代码 (git pull --ff-only)..."
+      info "Pulling latest repository changes (git pull --ff-only)..."
       git pull --ff-only
     fi
   fi
@@ -377,26 +375,26 @@ cmd_update() {
 
 cmd_restart() {
   sync_network_override
-  info "正在重启容器 ${CONTAINER_NAME} ..."
+  info "Restarting ${CONTAINER_NAME}..."
   run_compose restart
   wait_for_health
 }
 
 cmd_stop() {
-  info "正在停止并移除容器 ${CONTAINER_NAME} ..."
+  info "Stopping and removing ${CONTAINER_NAME}..."
   run_compose down
-  info "已停止。"
+  info "Stopped."
 }
 
 cmd_status() {
-  title "容器运行状态"
+  title "Container Status"
   docker ps -a --filter "name=^/${CONTAINER_NAME}$" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
   echo ""
   if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q true; then
     docker stats --no-stream "$CONTAINER_NAME"
     echo ""
-    info "健康检查响应 (/_proxy_health):"
-    docker exec "$CONTAINER_NAME" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/_proxy_health').then(r=>r.text()).then(t=>console.log(t))" 2>/dev/null || warn "健康检查请求失败"
+    info "Health endpoint (/_proxy_health):"
+    docker exec "$CONTAINER_NAME" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/_proxy_health').then(r=>r.text()).then(t=>console.log(t))" 2>/dev/null || warn "Health check failed"
   fi
 }
 
@@ -407,7 +405,7 @@ cmd_logs() {
 
 cmd_clean_cache() {
   ensure_files
-  info "正在运行缓存清理脚本..."
+  info "Running clean_cache.js..."
   if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q true; then
     docker exec "$CONTAINER_NAME" node clean_cache.js
   else
@@ -450,7 +448,7 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     *)
-      err "未知参数: $1"
+      err "Unknown argument: $1"
       usage
       exit 1
       ;;

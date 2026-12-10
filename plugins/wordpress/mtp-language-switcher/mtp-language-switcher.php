@@ -467,20 +467,20 @@ function mtp_ls_render_settings_page() {
             <?php settings_fields(MTP_LS_OPTION_KEY); ?>
             <table class="form-table" role="presentation">
                 <tr>
-                    <th scope="row"><label for="mtp_base_domain">Base Domain (根域名)</label></th>
+                    <th scope="row"><label for="mtp_base_domain">Base Domain</label></th>
                     <td>
                         <input id="mtp_base_domain" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[base_domain]" type="text" class="regular-text" value="<?php echo esc_attr($opts['base_domain']); ?>" placeholder="example.com" />
                         <p class="description">Subdomains will be generated as <code>zh.example.com</code>, <code>ja.example.com</code>, etc.</p>
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_primary_host">Primary Host (源站主域名)</label></th>
+                    <th scope="row"><label for="mtp_primary_host">Primary Host</label></th>
                     <td>
                         <input id="mtp_primary_host" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[primary_host]" type="text" class="regular-text" value="<?php echo esc_attr($opts['primary_host']); ?>" placeholder="www.example.com" />
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_protocol">Protocol (协议)</label></th>
+                    <th scope="row"><label for="mtp_protocol">Protocol</label></th>
                     <td>
                         <select id="mtp_protocol" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[protocol]">
                             <option value="https" <?php selected($opts['protocol'], 'https'); ?>>https</option>
@@ -490,7 +490,7 @@ function mtp_ls_render_settings_page() {
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_source_lang">Source Language (源站语言)</label></th>
+                    <th scope="row"><label for="mtp_source_lang">Source Language</label></th>
                     <td>
                         <select id="mtp_source_lang" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[source_lang]">
                             <?php foreach ($all_langs as $code => $meta) : ?>
@@ -502,7 +502,7 @@ function mtp_ls_render_settings_page() {
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row">Enabled Languages (启用语种)</th>
+                    <th scope="row">Enabled Languages</th>
                     <td>
                         <div class="mtp-admin-lang-grid">
                             <?php foreach ($all_langs as $code => $meta) : ?>
@@ -521,24 +521,24 @@ function mtp_ls_render_settings_page() {
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_aliases">Subdomain Aliases (子域名别名)</label></th>
+                    <th scope="row"><label for="mtp_aliases">Subdomain Aliases</label></th>
                     <td>
                         <input id="mtp_aliases" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[subdomain_aliases]" type="text" class="regular-text" value="<?php echo esc_attr($opts['subdomain_aliases']); ?>" placeholder="cn=zh, tw=zt, jp=ja" />
                         <p class="description">Optional custom subdomain mapping matching your proxy's <code>subdomainAliases</code>, e.g. <code>cn=zh, tw=zt</code>.</p>
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_style">Default Display Style (显示样式)</label></th>
+                    <th scope="row"><label for="mtp_style">Default Display Style</label></th>
                     <td>
                         <select id="mtp_style" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[display_style]">
-                            <option value="dropdown" <?php selected($opts['display_style'], 'dropdown'); ?>>Dropdown (下拉菜单)</option>
-                            <option value="flags" <?php selected($opts['display_style'], 'flags'); ?>>Flags Only (仅国旗图标)</option>
-                            <option value="flags_names" <?php selected($opts['display_style'], 'flags_names'); ?>>Flags + Names (国旗+名称)</option>
+                            <option value="dropdown" <?php selected($opts['display_style'], 'dropdown'); ?>>Dropdown</option>
+                            <option value="flags" <?php selected($opts['display_style'], 'flags'); ?>>Flags Only</option>
+                            <option value="flags_names" <?php selected($opts['display_style'], 'flags_names'); ?>>Flags + Names</option>
                         </select>
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="mtp_icon_size">Flag Icon Size (图标尺寸)</label></th>
+                    <th scope="row"><label for="mtp_icon_size">Flag Icon Size</label></th>
                     <td>
                         <select id="mtp_icon_size" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[icon_size]">
                             <option value="16" <?php selected($opts['icon_size'], '16'); ?>>16px</option>
@@ -548,7 +548,7 @@ function mtp_ls_render_settings_page() {
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row">Auto Floating Switcher (全局悬浮按钮)</th>
+                    <th scope="row">Auto Floating Switcher</th>
                     <td>
                         <label>
                             <input type="checkbox" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[floating_enabled]" value="1" <?php checked(!empty($opts['floating_enabled'])); ?> />
@@ -557,16 +557,16 @@ function mtp_ls_render_settings_page() {
                         <div style="margin-top:8px;">
                             Position:
                             <select name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[floating_position]">
-                                <option value="bottom-right" <?php selected($opts['floating_position'], 'bottom-right'); ?>>Bottom Right (右下角)</option>
-                                <option value="bottom-left" <?php selected($opts['floating_position'], 'bottom-left'); ?>>Bottom Left (左下角)</option>
-                                <option value="top-right" <?php selected($opts['floating_position'], 'top-right'); ?>>Top Right (右上角)</option>
-                                <option value="top-left" <?php selected($opts['floating_position'], 'top-left'); ?>>Top Left (左上角)</option>
+                                <option value="bottom-right" <?php selected($opts['floating_position'], 'bottom-right'); ?>>Bottom Right</option>
+                                <option value="bottom-left" <?php selected($opts['floating_position'], 'bottom-left'); ?>>Bottom Left</option>
+                                <option value="top-right" <?php selected($opts['floating_position'], 'top-right'); ?>>Top Right</option>
+                                <option value="top-left" <?php selected($opts['floating_position'], 'top-left'); ?>>Top Left</option>
                             </select>
                         </div>
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row">Show Language Code (显示语种代码)</th>
+                    <th scope="row">Show Language Code</th>
                     <td>
                         <label>
                             <input type="checkbox" name="<?php echo esc_attr(MTP_LS_OPTION_KEY); ?>[show_code]" value="1" <?php checked(!empty($opts['show_code'])); ?> />

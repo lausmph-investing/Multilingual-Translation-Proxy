@@ -21,21 +21,21 @@
                     name="base_domain"
                     type="text"
                     default=""
-                    label="Base Domain (根域名)"
+                    label="Base Domain"
                     description="Leave blank to auto-detect from current host (e.g. example.com)."
                 />
                 <field
                     name="primary_host"
                     type="text"
                     default=""
-                    label="Primary Host (源站主域名)"
+                    label="Primary Host"
                     description="Main host for source language (e.g. www.example.com). Leave blank to default to www.{base_domain}."
                 />
                 <field
                     name="protocol"
                     type="list"
                     default="https"
-                    label="Public Protocol (公开协议)"
+                    label="Public Protocol"
                 >
                     <option value="https">https</option>
                     <option value="http">http</option>
@@ -45,7 +45,7 @@
                     name="source_lang"
                     type="list"
                     default="en"
-                    label="Source Language (源站语言)"
+                    label="Source Language"
                 >
                     <option value="en">en - English</option>
                     <option value="zh">zh - 简体中文</option>
@@ -77,7 +77,7 @@
                 <field
                     name="enabled_languages"
                     type="checkboxes"
-                    label="Enabled Languages (启用语种)"
+                    label="Enabled Languages"
                     description="Leave all unchecked to show all 26 languages."
                 >
                     <option value="en">English (en)</option>
@@ -111,36 +111,36 @@
                     name="subdomain_aliases"
                     type="text"
                     default=""
-                    label="Subdomain Aliases (子域名别名)"
+                    label="Subdomain Aliases"
                     description="Optional custom subdomain mapping, e.g. cn=zh, tw=zt, jp=ja."
                 />
                 <field
                     name="display_style"
                     type="list"
                     default="dropdown"
-                    label="Display Style (显示样式)"
+                    label="Display Style"
                 >
-                    <option value="dropdown">Dropdown (下拉菜单)</option>
-                    <option value="flags">Flags Only (仅国旗图标)</option>
-                    <option value="flags_names">Flags + Names (国旗+名称)</option>
-                    <option value="floating">Floating Corner (悬浮按钮)</option>
+                    <option value="dropdown">Dropdown</option>
+                    <option value="flags">Flags Only</option>
+                    <option value="flags_names">Flags + Names</option>
+                    <option value="floating">Floating Corner</option>
                 </field>
                 <field
                     name="floating_position"
                     type="list"
                     default="bottom-right"
-                    label="Floating Position (悬浮位置)"
+                    label="Floating Position"
                 >
-                    <option value="bottom-right">Bottom Right (右下角)</option>
-                    <option value="bottom-left">Bottom Left (左下角)</option>
-                    <option value="top-right">Top Right (右上角)</option>
-                    <option value="top-left">Top Left (左上角)</option>
+                    <option value="bottom-right">Bottom Right</option>
+                    <option value="bottom-left">Bottom Left</option>
+                    <option value="top-right">Top Right</option>
+                    <option value="top-left">Top Left</option>
                 </field>
                 <field
                     name="icon_size"
                     type="list"
                     default="24"
-                    label="Flag Icon Size (图标尺寸)"
+                    label="Flag Icon Size"
                 >
                     <option value="16">16px</option>
                     <option value="24">24px</option>
@@ -150,7 +150,7 @@
                     name="show_code"
                     type="radio"
                     default="0"
-                    label="Show Language Code (显示语种代码)"
+                    label="Show Language Code"
                     class="btn-group btn-group-yesno"
                 >
                     <option value="1">JYES</option>

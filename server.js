@@ -176,24 +176,24 @@ function parseBoolEnv(val) {
 
 function compileSiteConfig(rawSite, globalLanguages, index) {
     if (!rawSite || typeof rawSite !== 'object') {
-        throw new Error(`sites[${index}] 配置无效`);
+        throw new Error(`Invalid site configuration at sites[${index}]`);
     }
 
     const baseDomain = String(rawSite.baseDomain || '').trim().toLowerCase().replace(/^\.+|\.+$/g, '');
     if (!baseDomain) {
-        throw new Error(`sites[${index}] 缺少 baseDomain`);
+        throw new Error(`sites[${index}] is missing baseDomain`);
     }
 
     const sourceUrlRaw = String(rawSite.sourceUrl || '').trim().replace(/\/+$/, '');
     if (!sourceUrlRaw) {
-        throw new Error(`sites[${index}] (${baseDomain}) 缺少 sourceUrl`);
+        throw new Error(`sites[${index}] (${baseDomain}) is missing sourceUrl`);
     }
 
     let parsedSource;
     try {
         parsedSource = new URL(sourceUrlRaw);
     } catch (e) {
-        throw new Error(`sites[${index}] (${baseDomain}) 的 sourceUrl 无效: ${sourceUrlRaw}`);
+        throw new Error(`sites[${index}] (${baseDomain}) has invalid sourceUrl: ${sourceUrlRaw}`);
     }
 
     const sourceUrlHostname = parsedSource.hostname.toLowerCase();
@@ -234,7 +234,7 @@ function compileSiteConfig(rawSite, globalLanguages, index) {
             if (typeof rawTarget === 'string') {
                 const targetKey = rawTarget.trim().toLowerCase();
                 if (!globalLanguages[targetKey]) {
-                    throw new Error(`sites[${index}] (${baseDomain}) 的子域名别名 "${alias} -> ${targetKey}" 指向未知语言代码`);
+                    throw new Error(`sites[${index}] (${baseDomain}) subdomainAlias "${alias} -> ${targetKey}" references unknown language code`);
                 }
                 siteAllLanguages[alias] = { ...globalLanguages[targetKey] };
                 if (alias !== targetKey) {
@@ -250,7 +250,7 @@ function compileSiteConfig(rawSite, globalLanguages, index) {
                     dir: rawTarget.dir ? String(rawTarget.dir).trim().toLowerCase() : undefined
                 };
             } else {
-                throw new Error(`sites[${index}] (${baseDomain}) 的子域名别名 "${alias}" 配置无效`);
+                throw new Error(`sites[${index}] (${baseDomain}) has invalid subdomainAlias "${alias}"`);
             }
         }
     }
@@ -311,7 +311,7 @@ function compileSiteConfig(rawSite, globalLanguages, index) {
 
 function compileConfigFromRaw(raw, configPath) {
     if (!raw || typeof raw !== 'object') {
-        throw new Error('配置根对象必须为 JSON Object');
+        throw new Error('Root config must be a JSON object');
     }
 
     const configDir = path.dirname(configPath);
@@ -337,7 +337,7 @@ function compileConfigFromRaw(raw, configPath) {
     }
 
     if (raw.sites !== undefined && !Array.isArray(raw.sites)) {
-        throw new Error('配置文件中的 sites 必须为数组');
+        throw new Error('Config "sites" must be an array');
     }
 
     const sites = (raw.sites || [])
@@ -357,7 +357,7 @@ function compileConfigFromRaw(raw, configPath) {
         try {
             new URL(apiUrl);
         } catch (e) {
-            throw new Error(`翻译服务地址无效: ${apiUrl}`);
+            throw new Error(`Invalid translation apiUrl: ${apiUrl}`);
         }
     }
 
@@ -432,9 +432,9 @@ function loadInitialConfig() {
         : path.join(__dirname, 'config.json');
 
     if (!fsSync.existsSync(configPath)) {
-        console.error(`${FG_RED}${BRIGHT}[FATAL] 未找到配置文件: ${configPath}${RESET}`);
-        console.error(`${FG_YELLOW}请先复制 config.example.json 为 config.json 并填入你的域名和翻译服务器信息。${RESET}`);
-        console.error(`${FG_YELLOW}如果使用 Docker / Portainer 部署，请确保已挂载 config.json 到容器内的 /app/config.json（或通过 CONFIG_PATH 指定路径）。${RESET}`);
+        console.error(`${FG_RED}${BRIGHT}[FATAL] Config file not found: ${configPath}${RESET}`);
+        console.error(`${FG_YELLOW}Copy config.example.json to config.json and configure your sites and translation server.${RESET}`);
+        console.error(`${FG_YELLOW}When using Docker, ensure config.json is mounted to /app/config.json (or set CONFIG_PATH).${RESET}`);
         process.exit(1);
     }
 
@@ -442,7 +442,7 @@ function loadInitialConfig() {
     try {
         raw = JSON.parse(fsSync.readFileSync(configPath, 'utf-8'));
     } catch (e) {
-        console.error(`${FG_RED}${BRIGHT}[FATAL] 配置文件 JSON 解析失败 (${configPath}): ${e.message}${RESET}`);
+        console.error(`${FG_RED}${BRIGHT}[FATAL] Failed to parse config JSON (${configPath}): ${e.message}${RESET}`);
         process.exit(1);
     }
 
@@ -450,7 +450,7 @@ function loadInitialConfig() {
         const compiled = compileConfigFromRaw(raw, configPath);
         return { raw, compiled };
     } catch (e) {
-        console.error(`${FG_RED}${BRIGHT}[FATAL] 配置校验失败: ${e.message}${RESET}`);
+        console.error(`${FG_RED}${BRIGHT}[FATAL] Config validation failed: ${e.message}${RESET}`);
         process.exit(1);
     }
 }
@@ -521,23 +521,23 @@ async function loadPhraseCache() {
                     loadedCount++;
                 } else {
                     failedCount++;
-                    logWarn('SYS', `缓存文件 ${file} 结构无效（非对象），已跳过`);
+                    logWarn('SYS', `Invalid cache file structure in ${file} (not an object), skipped`);
                 }
             } catch (fileErr) {
                 failedCount++;
-                logError('SYS', `加载缓存文件 ${file} 失败，已跳过: ${fileErr.message}`);
+                logError('SYS', `Failed to load cache file ${file}, skipped: ${fileErr.message}`);
             }
         }
-        const suffix = failedCount > 0 ? `，跳过损坏文件 ${failedCount} 个` : '';
-        logInfo('SYS', `缓存加载完成: ${loadedCount} 种语言${suffix} (${CONFIG.cache.dir})`);
+        const suffix = failedCount > 0 ? ` (${failedCount} corrupted skipped)` : '';
+        logInfo('SYS', `Cache loaded: ${loadedCount} languages${suffix} (${CONFIG.cache.dir})`);
     } catch (e) {
-        logError('SYS', '读取缓存目录失败: ' + e.message);
+        logError('SYS', 'Failed to read cache directory: ' + e.message);
     }
 }
 
 async function savePhraseCache() {
     if (STATS.isSavingCache) {
-        return { savedLangs: [], skipped: true, reason: '正在执行缓存写盘，请稍候' };
+        return { savedLangs: [], skipped: true, reason: 'Cache save already in progress' };
     }
     if (dirtyLangs.size === 0) {
         return { savedLangs: [], skipped: false };
@@ -575,7 +575,7 @@ async function savePhraseCache() {
                 failedLangs.push(lang);
                 lastError = langErr;
                 await fs.unlink(tmpPath).catch(() => {});
-                logError('CACHE', `保存缓存文件 ${lang}.json 失败: ${langErr.message}`);
+                logError('CACHE', `Failed to save cache file ${lang}.json: ${langErr.message}`);
             }
         }
 
@@ -584,7 +584,7 @@ async function savePhraseCache() {
         }
         if (savedLangs.length > 0) {
             STATS.lastCacheSaveAt = Date.now();
-            logInfo('CACHE', `缓存持久化成功 (本次更新 ${savedLangs.length} 种语言: ${savedLangs.join(', ')})`);
+            logInfo('CACHE', `Cache persisted (${savedLangs.length} languages: ${savedLangs.join(', ')})`);
         }
         if (lastError) {
             throw lastError;
@@ -593,7 +593,7 @@ async function savePhraseCache() {
     } catch (e) {
         if (savedLangs.length === 0 && failedLangs.length === 0) {
             langsToSave.forEach(lang => dirtyLangs.add(lang));
-            logError('CACHE', '保存缓存失败: ' + e.message);
+            logError('CACHE', 'Failed to save cache: ' + e.message);
         }
         throw e;
     } finally {
@@ -604,7 +604,7 @@ async function savePhraseCache() {
 function compileCorrectionsObject(raw) {
     const compiled = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        throw new Error('纠错字典必须为 JSON 对象');
+        throw new Error('Corrections file must be a JSON object');
     }
     for (const [k, v] of Object.entries(raw)) {
         if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -629,12 +629,12 @@ async function loadCorrectionsFile() {
         const raw = JSON.parse(data);
         translationCorrections = compileCorrectionsObject(raw);
         rawCorrectionsObject = raw;
-        logInfo('SYS', `人工纠错字典加载完成 (${CONFIG.cache.correctionsFile})`);
+        logInfo('SYS', `Glossary corrections loaded (${CONFIG.cache.correctionsFile})`);
     } catch (e) {
         translationCorrections = {};
         rawCorrectionsObject = {};
         if (e.code !== 'ENOENT') {
-            logWarn('SYS', `加载人工纠错字典失败: ${e.message}`);
+            logWarn('SYS', `Failed to load glossary corrections: ${e.message}`);
         }
     }
 }
@@ -644,7 +644,7 @@ async function saveCorrectionsFile(nextRaw) {
     await fs.writeFile(CONFIG.cache.correctionsFile, JSON.stringify(nextRaw, null, 2) + '\n', 'utf-8');
     rawCorrectionsObject = nextRaw;
     translationCorrections = compiled;
-    logInfo('ADMIN', `人工纠错字典已更新并热生效 (${CONFIG.cache.correctionsFile})`);
+    logInfo('ADMIN', `Glossary corrections updated and hot-reloaded (${CONFIG.cache.correctionsFile})`);
 }
 
 function getCorrection(targetLang, normalizedKey) {
@@ -670,7 +670,7 @@ function buildPrompt(text, targetName, sourceLangName, promptTemplate = CONFIG.t
 async function callTranslationApi(textToTranslate, targetName, sourceLangName, overrideCfg = null) {
     const cfg = overrideCfg || CONFIG.translation;
     if (!cfg.apiUrl || !cfg.model) {
-        throw new Error('尚未配置翻译服务 apiUrl 或 model，请在 config.json 或管理后台配置');
+        throw new Error('Translation apiUrl or model is not configured yet');
     }
     const prompt = buildPrompt(textToTranslate, targetName, sourceLangName, cfg.promptTemplate);
 
@@ -712,7 +712,7 @@ async function callTranslationApi(textToTranslate, targetName, sourceLangName, o
 
     const content = response.data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) {
-        throw new Error('翻译接口返回内容为空');
+        throw new Error('Translation API returned empty content');
     }
     return content.trim();
 }
@@ -724,7 +724,7 @@ async function translateSingleChunk(currentChunk, targetName, sourceLangName, re
         return [content];
     } catch (e) {
         STATS.apiErrors++;
-        logError('API', `块翻译失败 (${requestTag}): ${e.message}`);
+        logError('API', `Chunk translation failed (${requestTag}): ${e.message}`);
         return currentChunk;
     }
 }
@@ -1023,7 +1023,7 @@ app.all(/.*/, async (req, res) => {
     STATS.totalRequests++;
 
     if (!matched) {
-        logWarn('PROXY', `403 ${host || '(no-host)'} ${req.method} ${requestTag} (未配置域名)`);
+        logWarn('PROXY', `403 ${host || '(no-host)'} ${req.method} ${requestTag} (unconfigured domain)`);
         return res.status(403).send('Forbidden: Domain not configured');
     }
 
@@ -1238,7 +1238,7 @@ app.all(/.*/, async (req, res) => {
                                     }
                                 }
                             } else {
-                                logWarn('CACHE', `拦截到脏数据: "${original}" -> "${t}"`);
+                                logWarn('CACHE', `Blocked dirty translation: "${original}" -> "${t}"`);
                             }
                         }
                     });
@@ -1374,7 +1374,7 @@ function isAdminAuthenticated(req) {
 
 function requireAdminAuth(req, res, next) {
     if (!isAdminAuthenticated(req)) {
-        return res.status(401).json({ error: '未登录或会话已过期' });
+        return res.status(401).json({ error: 'Unauthorized or session expired' });
     }
     return next();
 }
@@ -1398,15 +1398,15 @@ function createAdminApp() {
     adminApp.post('/api/login', (req, res) => {
         const ip = getClientIp(req);
         if (isRateLimited(ip)) {
-            logWarn('ADMIN', `登录触发频率限制 (IP: ${ip})`);
-            return res.status(429).json({ error: '登录失败次数过多，请 15 分钟后再试' });
+            logWarn('ADMIN', `Login rate-limited (IP: ${ip})`);
+            return res.status(429).json({ error: 'Too many failed login attempts. Try again in 15 minutes.' });
         }
 
         const password = String(req.body?.password || '');
         if (!password || !timingSafeCompare(password, CONFIG.admin.password)) {
             recordFailedLogin(ip);
-            logWarn('ADMIN', `后台登录密码错误 (IP: ${ip})`);
-            return res.status(401).json({ error: '密码错误' });
+            logWarn('ADMIN', `Invalid admin password (IP: ${ip})`);
+            return res.status(401).json({ error: 'Invalid password' });
         }
 
         loginAttempts.delete(ip);
@@ -1425,7 +1425,7 @@ function createAdminApp() {
         if (isSecure) cookieParts.push('Secure');
         res.setHeader('Set-Cookie', cookieParts.join('; '));
 
-        logInfo('ADMIN', `管理员登录成功 (IP: ${ip})`);
+        logInfo('ADMIN', `Admin login succeeded (IP: ${ip})`);
         return res.json({ ok: true });
     });
 
@@ -1491,17 +1491,17 @@ function createAdminApp() {
                 return res.status(409).json({ error: result.reason });
             }
             const msg = result.savedLangs.length > 0
-                ? `已落盘 ${result.savedLangs.length} 种语言: ${result.savedLangs.join(', ')}`
-                : '当前没有新增变更的缓存需要保存';
+                ? `Saved ${result.savedLangs.length} languages: ${result.savedLangs.join(', ')}`
+                : 'No dirty cache entries to save';
             return res.json({ ok: true, savedLangs: result.savedLangs, message: msg });
         } catch (e) {
-            return res.status(500).json({ error: `保存缓存失败: ${e.message}` });
+            return res.status(500).json({ error: `Failed to save cache: ${e.message}` });
         }
     });
 
     adminApp.post('/api/actions/reload-corrections', requireAdminAuth, async (req, res) => {
         await loadCorrectionsFile();
-        return res.json({ ok: true, message: '人工纠错字典已重新加载' });
+        return res.json({ ok: true, message: 'Glossary corrections reloaded' });
     });
 
     adminApp.post('/api/actions/toggle-debug', requireAdminAuth, async (req, res) => {
@@ -1511,7 +1511,7 @@ function createAdminApp() {
             nextRaw.server = nextRaw.server || {};
             nextRaw.server.debug = nextDebug;
             await saveAndReloadConfig(nextRaw);
-            logInfo('ADMIN', `调试日志模式已切换为: ${DEBUG_MODE ? '开启' : '关闭'}`);
+            logInfo('ADMIN', `Debug logging ${DEBUG_MODE ? 'enabled' : 'disabled'}`);
             return res.json({ ok: true, debug: DEBUG_MODE });
         } catch (e) {
             return res.status(500).json({ error: e.message });
@@ -1586,12 +1586,12 @@ function createAdminApp() {
         try {
             const sites = req.body?.sites;
             if (!Array.isArray(sites)) {
-                return res.status(400).json({ error: 'sites 必须为数组' });
+                return res.status(400).json({ error: 'sites must be an array' });
             }
             const nextRaw = JSON.parse(JSON.stringify(RAW_CONFIG));
             nextRaw.sites = sites;
             await saveAndReloadConfig(nextRaw);
-            logInfo('ADMIN', `站点配置已保存并热生效 (共 ${CONFIG.sites.length} 个站点${CONFIG.sites.length ? ': ' + CONFIG.sites.map(s => s.baseDomain).join(', ') : ''})`);
+            logInfo('ADMIN', `Sites updated and hot-reloaded (${CONFIG.sites.length} sites${CONFIG.sites.length ? ': ' + CONFIG.sites.map(s => s.baseDomain).join(', ') : ''})`);
             return res.json({ ok: true, sites: RAW_CONFIG.sites });
         } catch (e) {
             return res.status(400).json({ error: e.message });
@@ -1631,7 +1631,7 @@ function createAdminApp() {
 
             nextRaw.translation = nextT;
             await saveAndReloadConfig(nextRaw);
-            logInfo('ADMIN', `翻译服务配置已保存并热生效 (${CONFIG.translation.model} @ ${CONFIG.translation.apiUrl})`);
+            logInfo('ADMIN', `Translation settings saved and hot-reloaded (${CONFIG.translation.model} @ ${CONFIG.translation.apiUrl})`);
             return res.json({
                 ok: true,
                 apiKeyMasked: maskSecret(CONFIG.translation.apiKey),
@@ -1642,7 +1642,6 @@ function createAdminApp() {
         }
     });
 
-    // 一键测试翻译连通性
     adminApp.post('/api/translation/test', requireAdminAuth, async (req, res) => {
         const start = Date.now();
         try {
@@ -1666,12 +1665,12 @@ function createAdminApp() {
 
             const translated = await callTranslationApi(text, targetName, 'auto', testCfg);
             const latencyMs = Date.now() - start;
-            logInfo('ADMIN', `翻译连通性测试成功 (${testCfg.model}, ${latencyMs}ms): "${text}" -> "${translated}"`);
+            logInfo('ADMIN', `Translation test succeeded (${testCfg.model}, ${latencyMs}ms): "${text}" -> "${translated}"`);
             return res.json({ ok: true, original: text, translated, latencyMs, model: testCfg.model });
         } catch (e) {
             const latencyMs = Date.now() - start;
-            logWarn('ADMIN', `翻译连通性测试失败 (${latencyMs}ms): ${e.message}`);
-            return res.status(502).json({ error: `测试失败: ${e.message}`, latencyMs });
+            logWarn('ADMIN', `Translation test failed (${latencyMs}ms): ${e.message}`);
+            return res.status(502).json({ error: `Test failed: ${e.message}`, latencyMs });
         }
     });
 
@@ -1734,7 +1733,7 @@ function createAdminApp() {
         const translation = String(req.body?.translation || '').trim();
 
         if (!lang || !key || !translation) {
-            return res.status(400).json({ error: 'lang、key、translation 均不能为空' });
+            return res.status(400).json({ error: 'lang, key, and translation are required' });
         }
         if (!globalTranslationCache[lang]) {
             globalTranslationCache[lang] = {};
@@ -1744,7 +1743,7 @@ function createAdminApp() {
         globalTranslationCache[lang][key] = { t: translation, c: prevCount };
         dirtyLangs.add(lang);
 
-        logInfo('ADMIN', `更新缓存词条 [${lang}] "${key.slice(0, 40)}" -> "${translation.slice(0, 40)}"`);
+        logInfo('ADMIN', `Updated cache entry [${lang}] "${key.slice(0, 40)}" -> "${translation.slice(0, 40)}"`);
         return res.json({ ok: true });
     });
 
@@ -1753,12 +1752,12 @@ function createAdminApp() {
         const key = normalizeCacheKey(String(req.body?.key || ''));
 
         if (!lang || !key) {
-            return res.status(400).json({ error: 'lang 和 key 不能为空' });
+            return res.status(400).json({ error: 'lang and key are required' });
         }
         if (globalTranslationCache[lang] && globalTranslationCache[lang][key] !== undefined) {
             delete globalTranslationCache[lang][key];
             dirtyLangs.add(lang);
-            logInfo('ADMIN', `删除缓存词条 [${lang}] "${key.slice(0, 50)}"`);
+            logInfo('ADMIN', `Deleted cache entry [${lang}] "${key.slice(0, 50)}"`);
             return res.json({ ok: true, deleted: true });
         }
         return res.json({ ok: true, deleted: false });
@@ -1769,11 +1768,11 @@ function createAdminApp() {
 
 function renderAdminHtml() {
     return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Translation Proxy 管理后台</title>
+<title>Translation Proxy Admin</title>
 <style>
   :root {
     --bg: #0f172a; --panel: #1e293b; --panel-2: #162033; --border: #334155;
@@ -1794,17 +1793,18 @@ function renderAdminHtml() {
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-  .login-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
-  .login-card h1 { margin: 0 0 6px; font-size: 20px; }
+  .login-card { width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+  .login-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .login-card h1 { margin: 0; font-size: 20px; }
   .login-card p { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
   .layout { display: flex; min-height: 100vh; }
-  .sidebar { width: 210px; background: var(--panel-2); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
+  .sidebar { width: 220px; background: var(--panel-2); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
   .brand { font-weight: 700; font-size: 15px; padding: 6px 10px 16px; border-bottom: 1px solid var(--border); margin-bottom: 12px; color: #fff; }
   .brand span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 2px; }
   .nav-btn { width: 100%; text-align: left; background: transparent; border: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; color: var(--muted); font-size: 13px; }
   .nav-btn:hover { background: rgba(255,255,255,.05); color: var(--text); }
   .nav-btn.active { background: rgba(59,130,246,.18); color: #93c5fd; font-weight: 600; }
-  .sidebar-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+  .sidebar-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
   .main { flex: 1; padding: 22px 26px; overflow-x: auto; max-width: 100%; }
   .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
   .page-header h2 { margin: 0; font-size: 18px; }
@@ -1836,7 +1836,7 @@ function renderAdminHtml() {
   .dot-on { background: var(--green); box-shadow: 0 0 8px var(--green); }
   .dot-off { background: var(--red); }
   .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .modal { width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .modal { width: 100%; max-width: 740px; max-height: 90vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
   .toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid var(--border); color: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.45); z-index: 99; max-width: 420px; }
   .toast.ok { border-left: 4px solid var(--green); }
   .toast.err { border-left: 4px solid var(--red); }
@@ -1860,7 +1860,7 @@ function renderAdminHtml() {
     .sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
     .brand { border-bottom: none; margin: 0 12px 0 0; padding: 4px; }
     .nav-btn { width: auto; padding: 6px 10px; margin: 0; }
-    .sidebar-footer { margin: 0 0 0 auto; padding: 0; border: none; }
+    .sidebar-footer { margin: 0 0 0 auto; padding: 0; border: none; flex-direction: row; }
   }
 </style>
 </head>
@@ -1868,30 +1868,34 @@ function renderAdminHtml() {
 
 <div id="loginView" class="login-wrap hidden">
   <div class="login-card">
-    <h1>Translation Proxy</h1>
-    <p>请输入管理后台密码以继续</p>
+    <div class="login-top">
+      <h1>Translation Proxy</h1>
+      <button type="button" class="lang-switch-btn" style="padding:4px 10px;font-size:12px;">EN / 中文</button>
+    </div>
+    <p data-i18n="loginSubtitle">Enter the admin password to continue</p>
     <form id="loginForm">
       <div style="margin-bottom:14px;">
-        <label>管理员密码</label>
-        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="输入 admin.password 或 ADMIN_PASSWORD" required />
+        <label data-i18n="adminPassword">Admin Password</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" data-i18n-ph="loginPlaceholder" placeholder="Enter admin.password or ADMIN_PASSWORD" required />
       </div>
       <div id="loginError" style="color:#fca5a5;font-size:12px;margin-bottom:12px;" class="hidden"></div>
-      <button type="submit" class="primary" style="width:100%;padding:10px;">登录</button>
+      <button type="submit" class="primary" style="width:100%;padding:10px;" data-i18n="signIn">Sign In</button>
     </form>
   </div>
 </div>
 
 <div id="appView" class="layout hidden">
   <aside class="sidebar">
-    <div class="brand">Translation Proxy<span>多语言反代管理后台</span></div>
-    <button class="nav-btn active" data-tab="dashboard">状态总览</button>
-    <button class="nav-btn" data-tab="logs">实时日志</button>
-    <button class="nav-btn" data-tab="sites">站点管理</button>
-    <button class="nav-btn" data-tab="translation">翻译服务</button>
-    <button class="nav-btn" data-tab="corrections">人工纠错</button>
-    <button class="nav-btn" data-tab="cache">缓存管理</button>
+    <div class="brand">Translation Proxy<span data-i18n="brandSub">Multilingual Proxy Admin</span></div>
+    <button class="nav-btn active" data-tab="dashboard" data-i18n="navDashboard">Dashboard</button>
+    <button class="nav-btn" data-tab="logs" data-i18n="navLogs">Live Logs</button>
+    <button class="nav-btn" data-tab="sites" data-i18n="navSites">Sites</button>
+    <button class="nav-btn" data-tab="translation" data-i18n="navTranslation">Translation API</button>
+    <button class="nav-btn" data-tab="corrections" data-i18n="navCorrections">Glossary</button>
+    <button class="nav-btn" data-tab="cache" data-i18n="navCache">Cache Inspector</button>
     <div class="sidebar-footer">
-      <button id="logoutBtn" style="width:100%;">退出登录</button>
+      <button type="button" class="lang-switch-btn" style="width:100%;">EN / 中文</button>
+      <button id="logoutBtn" style="width:100%;" data-i18n="logout">Sign Out</button>
     </div>
   </aside>
 
@@ -1899,24 +1903,24 @@ function renderAdminHtml() {
     <!-- Dashboard -->
     <section id="tab-dashboard" class="tab-sec">
       <div class="page-header">
-        <h2>状态总览</h2>
+        <h2 data-i18n="navDashboard">Dashboard</h2>
         <div class="row">
-          <button id="btnToggleDebug">切换调试日志</button>
-          <button id="btnReloadCorr">重载纠错字典</button>
-          <button id="btnSaveCache" class="primary">立即保存缓存到磁盘</button>
-          <button id="btnRefreshDash">刷新</button>
+          <button id="btnToggleDebug" data-i18n="toggleDebug">Toggle Debug Logs</button>
+          <button id="btnReloadCorr" data-i18n="reloadGlossary">Reload Glossary</button>
+          <button id="btnSaveCache" class="primary" data-i18n="saveCacheDisk">Save Cache to Disk</button>
+          <button id="btnRefreshDash" data-i18n="refresh">Refresh</button>
         </div>
       </div>
       <div class="cards" id="dashCards"></div>
       <div class="box">
-        <h3>运行信息</h3>
+        <h3 data-i18n="runtimeInfo">Runtime Info</h3>
         <div id="dashMeta" class="mono" style="color:var(--muted);line-height:1.8;"></div>
       </div>
       <div class="box">
-        <h3>各语种内存缓存分布</h3>
+        <h3 data-i18n="cacheByLang">In-Memory Phrase Cache by Language</h3>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>语言代码</th><th>名称</th><th>词条数</th><th>状态</th></tr></thead>
+            <thead><tr><th data-i18n="colLangCode">Code</th><th data-i18n="colName">Name</th><th data-i18n="colEntries">Entries</th><th data-i18n="colStatus">Status</th></tr></thead>
             <tbody id="dashLangTable"></tbody>
           </table>
         </div>
@@ -1926,18 +1930,18 @@ function renderAdminHtml() {
     <!-- Live Logs -->
     <section id="tab-logs" class="tab-sec hidden">
       <div class="page-header">
-        <h2>实时日志 <span id="logStatus" style="font-size:12px;font-weight:400;margin-left:8px;color:var(--muted);"><span class="dot dot-off"></span>未连接</span></h2>
+        <h2><span data-i18n="navLogs">Live Logs</span> <span id="logStatus" style="font-size:12px;font-weight:400;margin-left:8px;color:var(--muted);"><span class="dot dot-off"></span></span></h2>
         <div class="row">
-          <select id="logLevelFilter" style="width:110px;">
-            <option value="ALL">全部级别</option>
-            <option value="INFO">仅 INFO</option>
-            <option value="WARN">仅 WARN</option>
-            <option value="ERROR">仅 ERROR</option>
+          <select id="logLevelFilter" style="width:120px;">
+            <option value="ALL" data-i18n="levelAll">All Levels</option>
+            <option value="INFO">INFO</option>
+            <option value="WARN">WARN</option>
+            <option value="ERROR">ERROR</option>
           </select>
-          <input id="logSearchFilter" placeholder="关键词 / 域名 / 标签过滤..." style="width:210px;" />
-          <label class="chk" style="margin:0;"><input id="logAutoScroll" type="checkbox" checked />自动滚动</label>
-          <button id="btnLogPause">暂停</button>
-          <button id="btnLogClear">清屏</button>
+          <input id="logSearchFilter" data-i18n-ph="logFilterPh" placeholder="Filter keyword / domain / tag..." style="width:220px;" />
+          <label class="chk" style="margin:0;"><input id="logAutoScroll" type="checkbox" checked /><span data-i18n="autoScroll">Auto-scroll</span></label>
+          <button id="btnLogPause" data-i18n="pause">Pause</button>
+          <button id="btnLogClear" data-i18n="clear">Clear</button>
         </div>
       </div>
       <div id="logTerminal" class="terminal"></div>
@@ -1946,12 +1950,20 @@ function renderAdminHtml() {
     <!-- Sites -->
     <section id="tab-sites" class="tab-sec hidden">
       <div class="page-header">
-        <h2>站点管理</h2>
-        <button id="btnAddSite" class="primary">+ 新增站点</button>
+        <h2 data-i18n="navSites">Sites</h2>
+        <button id="btnAddSite" class="primary" data-i18n="addSite">+ Add Site</button>
       </div>
       <div class="box" style="overflow-x:auto;">
         <table>
-          <thead><tr><th>名称</th><th>根域名</th><th>源语言</th><th>回源地址</th><th>启用语种</th><th>选项</th><th>操作</th></tr></thead>
+          <thead><tr>
+            <th data-i18n="colName">Name</th>
+            <th data-i18n="colBaseDomain">Base Domain</th>
+            <th data-i18n="colSourceLang">Source</th>
+            <th data-i18n="colOrigin">Origin URL</th>
+            <th data-i18n="colEnabledLangs">Languages</th>
+            <th data-i18n="colOptions">Options</th>
+            <th data-i18n="colActions">Actions</th>
+          </tr></thead>
           <tbody id="sitesTable"></tbody>
         </table>
       </div>
@@ -1960,38 +1972,38 @@ function renderAdminHtml() {
     <!-- Translation -->
     <section id="tab-translation" class="tab-sec hidden">
       <div class="page-header">
-        <h2>翻译服务配置</h2>
+        <h2 data-i18n="transTitle">Translation API Settings</h2>
       </div>
       <div id="envOverrideWarn" class="box hidden" style="border-color:var(--yellow);color:#fde047;font-size:12px;"></div>
       <div class="box">
         <form id="transForm">
           <div class="grid-2">
-            <div><label>API 地址 (OpenAI 兼容)</label><input id="tApiUrl" required /></div>
-            <div><label>模型名称 (model)</label><input id="tModel" required /></div>
-            <div><label>API Key (留空则保留原密钥)</label><input id="tApiKey" type="password" placeholder="已保存密钥已脱敏，留空不修改" /></div>
-            <div style="display:flex;align-items:flex-end;padding-bottom:6px;"><label class="chk"><input id="tClearKey" type="checkbox" />清空 API Key（无鉴权本地节点如 Ollama）</label></div>
-            <div><label>单页并发数 (concurrency)</label><input id="tConcurrency" type="number" min="1" /></div>
-            <div><label>单次请求超时 ms (timeoutMs)</label><input id="tTimeout" type="number" min="1000" /></div>
-            <div><label>单块最大字符 (maxCharChunk)</label><input id="tMaxChar" type="number" min="100" /></div>
-            <div><label>上下文长度 (contextWindow)</label><input id="tCtxWin" type="number" min="1024" /></div>
-            <div><label>采样温度 (temperature)</label><input id="tTemp" type="number" step="0.1" min="0" max="2" /></div>
-            <div><label>单块条数 (maxItemsChunk)</label><input id="tMaxItems" type="number" min="1" /></div>
+            <div><label data-i18n="lblApiUrl">API URL (OpenAI-compatible)</label><input id="tApiUrl" required placeholder="https://your-llm-api/v1/chat/completions" /></div>
+            <div><label data-i18n="lblModel">Model Name</label><input id="tModel" required placeholder="your-model-name" /></div>
+            <div><label data-i18n="lblApiKey">API Key (leave blank to keep existing)</label><input id="tApiKey" type="password" /></div>
+            <div style="display:flex;align-items:flex-end;padding-bottom:6px;"><label class="chk"><input id="tClearKey" type="checkbox" /><span data-i18n="clearApiKey">Clear API Key (unauthenticated local backend)</span></label></div>
+            <div><label data-i18n="lblConcurrency">Concurrency per Page</label><input id="tConcurrency" type="number" min="1" /></div>
+            <div><label data-i18n="lblTimeout">Request Timeout (ms)</label><input id="tTimeout" type="number" min="1000" /></div>
+            <div><label data-i18n="lblMaxChar">Max Chars per Chunk</label><input id="tMaxChar" type="number" min="100" /></div>
+            <div><label data-i18n="lblCtxWin">Context Window (tokens)</label><input id="tCtxWin" type="number" min="1024" /></div>
+            <div><label data-i18n="lblTemp">Temperature</label><input id="tTemp" type="number" step="0.1" min="0" max="2" /></div>
+            <div><label data-i18n="lblMaxItems">Max Items per Chunk</label><input id="tMaxItems" type="number" min="1" /></div>
           </div>
-          <div style="margin-top:12px;"><label>System Prompt（可选）</label><textarea id="tSysPrompt" rows="2"></textarea></div>
-          <div style="margin-top:12px;"><label>Prompt 模板（支持 {{targetLanguage}} / {{sourceLanguage}} / {{text}}）</label><textarea id="tPromptTpl" rows="3"></textarea></div>
+          <div style="margin-top:12px;"><label data-i18n="lblSysPrompt">System Prompt (optional)</label><textarea id="tSysPrompt" rows="2"></textarea></div>
+          <div style="margin-top:12px;"><label data-i18n="lblPromptTpl">Prompt Template ({{targetLanguage}}, {{sourceLanguage}}, {{text}})</label><textarea id="tPromptTpl" rows="3"></textarea></div>
           <div class="row" style="margin-top:14px;">
-            <button type="submit" class="primary">保存并热生效</button>
+            <button type="submit" class="primary" data-i18n="saveHotReload">Save &amp; Hot Reload</button>
           </div>
         </form>
       </div>
       <div class="box">
-        <h3>一键测试翻译连通性</h3>
+        <h3 data-i18n="testConnTitle">Test Translation Connectivity</h3>
         <div class="grid-2">
-          <div><label>测试原文</label><input id="testText" value="Welcome to our multilingual website!" /></div>
-          <div><label>目标语言</label><select id="testLang"></select></div>
+          <div><label data-i18n="lblTestText">Sample Text</label><input id="testText" value="Welcome to our multilingual website!" /></div>
+          <div><label data-i18n="lblTargetLang">Target Language</label><select id="testLang"></select></div>
         </div>
         <div class="row" style="margin-top:12px;">
-          <button id="btnTestTrans" class="primary">发送测试请求</button>
+          <button id="btnTestTrans" class="primary" data-i18n="sendTest">Send Test Request</button>
         </div>
         <div id="testResult" class="mono hidden" style="margin-top:12px;padding:10px;background:#0b1220;border:1px solid var(--border);border-radius:6px;"></div>
       </div>
@@ -2000,31 +2012,31 @@ function renderAdminHtml() {
     <!-- Corrections -->
     <section id="tab-corrections" class="tab-sec hidden">
       <div class="page-header">
-        <h2>人工纠错字典</h2>
+        <h2 data-i18n="glossaryTitle">Manual Glossary Corrections</h2>
         <div class="row">
-          <button id="btnToggleCorrJson">切换 JSON 编辑</button>
-          <button id="btnSaveCorr" class="primary">保存并热生效</button>
+          <button id="btnToggleCorrJson" data-i18n="toggleJson">Toggle JSON Editor</button>
+          <button id="btnSaveCorr" class="primary" data-i18n="saveHotReload">Save &amp; Hot Reload</button>
         </div>
       </div>
       <div id="corrTableWrap">
         <div class="box">
-          <h3>新增纠错词条</h3>
+          <h3 data-i18n="addGlossaryEntry">Add Glossary Override</h3>
           <div class="grid-2">
-            <div><label>目标语言代码（如 zh / ja / _global）</label><input id="corrLang" value="zh" /></div>
-            <div><label>原文（忽略大小写）</label><input id="corrSrc" placeholder="例如：Example Brand" /></div>
-            <div><label>指定译文</label><input id="corrDst" placeholder="例如：示例品牌" /></div>
-            <div style="display:flex;align-items:flex-end;"><button id="btnAddCorr" class="primary">添加到列表</button></div>
+            <div><label data-i18n="lblGlossaryLang">Target Language (e.g. zh / ja / _global)</label><input id="corrLang" value="zh" /></div>
+            <div><label data-i18n="lblGlossarySrc">Source Phrase (case-insensitive)</label><input id="corrSrc" data-i18n-ph="phGlossarySrc" placeholder="e.g. Example Brand" /></div>
+            <div><label data-i18n="lblGlossaryDst">Fixed Translation</label><input id="corrDst" data-i18n-ph="phGlossaryDst" placeholder="e.g. Custom Brand Name" /></div>
+            <div style="display:flex;align-items:flex-end;"><button id="btnAddCorr" class="primary" data-i18n="addToList">Add to List</button></div>
           </div>
         </div>
         <div class="box" style="overflow-x:auto;">
           <table>
-            <thead><tr><th>语言</th><th>原文</th><th>指定译文</th><th>操作</th></tr></thead>
+            <thead><tr><th data-i18n="colLangCode">Language</th><th data-i18n="colOriginal">Source</th><th data-i18n="colFixedTrans">Translation</th><th data-i18n="colActions">Actions</th></tr></thead>
             <tbody id="corrTable"></tbody>
           </table>
         </div>
       </div>
       <div id="corrJsonWrap" class="box hidden">
-        <label>原始 translation_corrections.json</label>
+        <label>translation_corrections.json</label>
         <textarea id="corrJsonText" rows="16" class="mono"></textarea>
       </div>
     </section>
@@ -2032,20 +2044,20 @@ function renderAdminHtml() {
     <!-- Cache -->
     <section id="tab-cache" class="tab-sec hidden">
       <div class="page-header">
-        <h2>内存缓存查改删</h2>
-        <button id="btnSaveCache2" class="primary">将修改落盘保存</button>
+        <h2 data-i18n="cacheTitle">In-Memory Cache Inspector</h2>
+        <button id="btnSaveCache2" class="primary" data-i18n="saveCacheDisk">Save Cache to Disk</button>
       </div>
       <div class="box">
         <div class="row">
           <select id="cacheLangSel" style="width:180px;"></select>
-          <input id="cacheQuery" placeholder="输入原文或译文关键词检索（最多返回前 80 条）..." style="flex:1;min-width:220px;" />
-          <button id="btnSearchCache" class="primary">搜索</button>
+          <input id="cacheQuery" data-i18n-ph="cacheSearchPh" placeholder="Search source key or translation (top 80 matches)..." style="flex:1;min-width:220px;" />
+          <button id="btnSearchCache" class="primary" data-i18n="search">Search</button>
         </div>
         <div id="cacheMeta" style="margin-top:10px;font-size:12px;color:var(--muted);"></div>
       </div>
       <div class="box" style="overflow-x:auto;">
         <table>
-          <thead><tr><th style="width:36%;">原文 Key</th><th style="width:44%;">当前译文</th><th>命中次数</th><th>操作</th></tr></thead>
+          <thead><tr><th style="width:36%;" data-i18n="colSourceKey">Source Key</th><th style="width:44%;" data-i18n="colTranslation">Translation</th><th data-i18n="colHits">Hits</th><th data-i18n="colActions">Actions</th></tr></thead>
           <tbody id="cacheTable"></tbody>
         </table>
       </div>
@@ -2057,57 +2069,57 @@ function renderAdminHtml() {
 <div id="siteModal" class="modal-bg hidden">
   <div class="modal">
     <div class="page-header" style="margin-bottom:12px;">
-      <h2 id="siteModalTitle">编辑站点</h2>
-      <button id="btnCloseSiteModal">关闭</button>
+      <h2 id="siteModalTitle">Edit Site</h2>
+      <button id="btnCloseSiteModal" data-i18n="close">Close</button>
     </div>
     <form id="siteForm">
       <input type="hidden" id="sIdx" />
       <div class="grid-2">
-        <div><label>站点名称</label><input id="sName" placeholder="My Website" /></div>
-        <div><label>根域名 (baseDomain) *</label><input id="sBaseDomain" required placeholder="example.com" /></div>
-        <div><label>主站域名 (primaryHost)</label><input id="sPrimaryHost" placeholder="www.example.com" /></div>
-        <div><label>回源地址 (sourceUrl) *</label><input id="sSourceUrl" required placeholder="https://www.example.com" /></div>
-        <div><label>源站语言 (sourceLang)</label>
+        <div><label data-i18n="lblSiteName">Site Name</label><input id="sName" placeholder="My Website" /></div>
+        <div><label data-i18n="lblBaseDomain">Base Domain (baseDomain) *</label><input id="sBaseDomain" required placeholder="yourdomain.com" /></div>
+        <div><label data-i18n="lblPrimaryHost">Primary Host (primaryHost)</label><input id="sPrimaryHost" placeholder="www.yourdomain.com" /></div>
+        <div><label data-i18n="lblSourceUrl">Origin URL (sourceUrl) *</label><input id="sSourceUrl" required placeholder="https://www.yourdomain.com" /></div>
+        <div><label data-i18n="lblSourceLang">Source Language (sourceLang)</label>
           <div style="display:flex;align-items:center;gap:8px;">
             <img id="sSourceLangFlag" class="lang-flag" style="width:24px;height:24px;" src="/images/lang/24/en.png" alt="" onerror="this.hidden=true" />
             <input id="sSourceLang" value="en" />
           </div>
         </div>
-        <div><label>公开协议 (publicProtocol)</label>
+        <div><label data-i18n="lblProtocol">Public Protocol</label>
           <select id="sProtocol"><option value="https">https</option><option value="http">http</option><option value="auto">auto</option></select>
         </div>
       </div>
       <div class="grid-2" style="margin-top:10px;">
-        <div><label>需重写域名 (rewriteDomains，逗号分隔)</label><input id="sRewriteDomains" placeholder="example.com, www.example.com" /></div>
-        <div><label>忽略路径前缀 (ignorePaths，逗号分隔)</label><input id="sIgnorePaths" placeholder="/admin, /api" /></div>
-        <div><label>跳过标签 (skipTags，逗号分隔)</label><input id="sSkipTags" placeholder="script, style, noscript, textarea, template" /></div>
-        <div><label>子域名别名 (subdomainAliases，如 cn=zh, tw=zt, jp=ja)</label><input id="sSubdomainAliases" placeholder="cn=zh, tw=zt, jp=ja" /></div>
+        <div><label data-i18n="lblRewriteDomains">Rewrite Domains (comma-separated)</label><input id="sRewriteDomains" placeholder="yourdomain.com, www.yourdomain.com" /></div>
+        <div><label data-i18n="lblIgnorePaths">Ignore Path Prefixes (comma-separated)</label><input id="sIgnorePaths" placeholder="/admin, /api" /></div>
+        <div><label data-i18n="lblSkipTags">Skip HTML Tags (comma-separated)</label><input id="sSkipTags" placeholder="script, style, noscript, textarea, template" /></div>
+        <div><label data-i18n="lblAliases">Subdomain Aliases (e.g. cn=zh, tw=zt, jp=ja)</label><input id="sSubdomainAliases" placeholder="cn=zh, tw=zt, jp=ja" /></div>
       </div>
       <div style="margin-top:12px;">
         <div class="lang-toolbar">
-          <label style="margin:0;">启用语种 (enabledLanguages) <span id="sLangSummary" class="badge b-blue" style="margin-left:6px;">全部语种</span></label>
+          <label style="margin:0;"><span data-i18n="lblEnabledLangs">Enabled Languages</span> <span id="sLangSummary" class="badge b-blue" style="margin-left:6px;"></span></label>
           <div class="row" style="gap:6px;">
-            <button type="button" class="mini-btn" id="btnLangAllMode">全部语种（清空勾选）</button>
-            <button type="button" class="mini-btn" id="btnLangSelectAll">全选</button>
-            <button type="button" class="mini-btn" id="btnLangInvert">反选</button>
+            <button type="button" class="mini-btn" id="btnLangAllMode" data-i18n="langAllMode">All Languages (Clear)</button>
+            <button type="button" class="mini-btn" id="btnLangSelectAll" data-i18n="selectAll">Select All</button>
+            <button type="button" class="mini-btn" id="btnLangInvert" data-i18n="invertSel">Invert</button>
           </div>
         </div>
         <div id="sLangGrid" class="lang-grid"></div>
-        <div style="font-size:11px;color:var(--muted);margin-top:4px;">不勾选任何语种 = 启用全部语种；勾选指定语种 = 仅启用所选语种。</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;" data-i18n="langGridHint">Leave all unchecked to enable all languages; check specific languages to restrict.</div>
       </div>
       <div style="margin-top:10px;">
-        <label>自定义回源请求头 (sourceHeaders JSON，例如 {"Host":"www.example.com"})</label>
+        <label data-i18n="lblSourceHeaders">Custom Origin Headers (JSON, e.g. {"Host":"www.yourdomain.com"})</label>
         <textarea id="sSourceHeaders" rows="2" class="mono">{}</textarea>
       </div>
       <div class="row" style="margin-top:12px;">
-        <label class="chk"><input id="sSeo" type="checkbox" checked />自动注入 SEO/hreflang</label>
-        <label class="chk"><input id="sCookies" type="checkbox" checked />透传与重写 Cookie</label>
-        <label class="chk"><input id="sMethods" type="checkbox" checked />允许 POST 等非 GET 请求</label>
-        <label class="chk"><input id="sRtl" type="checkbox" />RTL 语种自动设 dir="rtl"</label>
+        <label class="chk"><input id="sSeo" type="checkbox" checked /><span data-i18n="optSeo">Auto SEO / hreflang</span></label>
+        <label class="chk"><input id="sCookies" type="checkbox" checked /><span data-i18n="optCookies">Forward &amp; Rewrite Cookies</span></label>
+        <label class="chk"><input id="sMethods" type="checkbox" checked /><span data-i18n="optMethods">Allow POST / non-GET</span></label>
+        <label class="chk"><input id="sRtl" type="checkbox" /><span data-i18n="optRtl">Auto dir="rtl" for RTL</span></label>
       </div>
       <div class="row" style="margin-top:16px;justify-content:flex-end;">
-        <button type="button" id="btnCancelSiteModal">取消</button>
-        <button type="submit" class="primary">保存站点并热生效</button>
+        <button type="button" id="btnCancelSiteModal" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="primary" data-i18n="saveSiteBtn">Save Site &amp; Hot Reload</button>
       </div>
     </form>
   </div>
@@ -2117,7 +2129,372 @@ function renderAdminHtml() {
 
 <script>
 const $ = (id) => document.getElementById(id);
-let state = { sites: [], languages: {}, corrections: {}, corrRows: [], cacheItems: [], corrJsonMode: false, logSource: null, logPaused: false, logs: [] };
+
+const I18N = {
+  en: {
+    pageTitle: 'Translation Proxy Admin',
+    brandSub: 'Multilingual Proxy Admin',
+    loginSubtitle: 'Enter the admin password to continue',
+    adminPassword: 'Admin Password',
+    loginPlaceholder: 'Enter admin.password or ADMIN_PASSWORD',
+    signIn: 'Sign In',
+    logout: 'Sign Out',
+    navDashboard: 'Dashboard',
+    navLogs: 'Live Logs',
+    navSites: 'Sites',
+    navTranslation: 'Translation API',
+    navCorrections: 'Glossary',
+    navCache: 'Cache Inspector',
+    toggleDebug: 'Toggle Debug Logs',
+    reloadGlossary: 'Reload Glossary',
+    saveCacheDisk: 'Save Cache to Disk',
+    refresh: 'Refresh',
+    runtimeInfo: 'Runtime Info',
+    cacheByLang: 'In-Memory Phrase Cache by Language',
+    colLangCode: 'Code',
+    colName: 'Name',
+    colEntries: 'Entries',
+    colStatus: 'Status',
+    colBaseDomain: 'Base Domain',
+    colSourceLang: 'Source',
+    colOrigin: 'Origin URL',
+    colEnabledLangs: 'Languages',
+    colOptions: 'Options',
+    colActions: 'Actions',
+    colOriginal: 'Source',
+    colFixedTrans: 'Translation',
+    colSourceKey: 'Source Key',
+    colTranslation: 'Translation',
+    colHits: 'Hits',
+    levelAll: 'All Levels',
+    logFilterPh: 'Filter keyword / domain / tag...',
+    autoScroll: 'Auto-scroll',
+    pause: 'Pause',
+    resume: 'Resume',
+    clear: 'Clear',
+    addSite: '+ Add Site',
+    transTitle: 'Translation API Settings',
+    lblApiUrl: 'API URL (OpenAI-compatible)',
+    lblModel: 'Model Name',
+    lblApiKey: 'API Key (leave blank to keep existing)',
+    clearApiKey: 'Clear API Key (unauthenticated local backend)',
+    lblConcurrency: 'Concurrency per Page',
+    lblTimeout: 'Request Timeout (ms)',
+    lblMaxChar: 'Max Chars per Chunk',
+    lblCtxWin: 'Context Window (tokens)',
+    lblTemp: 'Temperature',
+    lblMaxItems: 'Max Items per Chunk',
+    lblSysPrompt: 'System Prompt (optional)',
+    lblPromptTpl: 'Prompt Template ({{targetLanguage}}, {{sourceLanguage}}, {{text}})',
+    saveHotReload: 'Save & Hot Reload',
+    testConnTitle: 'Test Translation Connectivity',
+    lblTestText: 'Sample Text',
+    lblTargetLang: 'Target Language',
+    sendTest: 'Send Test Request',
+    testing: 'Testing...',
+    glossaryTitle: 'Manual Glossary Corrections',
+    toggleJson: 'Toggle JSON Editor',
+    addGlossaryEntry: 'Add Glossary Override',
+    lblGlossaryLang: 'Target Language (e.g. zh / ja / _global)',
+    lblGlossarySrc: 'Source Phrase (case-insensitive)',
+    lblGlossaryDst: 'Fixed Translation',
+    phGlossarySrc: 'e.g. Example Brand',
+    phGlossaryDst: 'e.g. Custom Brand Name',
+    addToList: 'Add to List',
+    cacheTitle: 'In-Memory Cache Inspector',
+    cacheSearchPh: 'Search source key or translation (top 80 matches)...',
+    search: 'Search',
+    close: 'Close',
+    cancel: 'Cancel',
+    edit: 'Edit',
+    del: 'Delete',
+    updateBtn: 'Update',
+    lblSiteName: 'Site Name',
+    lblBaseDomain: 'Base Domain (baseDomain) *',
+    lblPrimaryHost: 'Primary Host (primaryHost)',
+    lblSourceUrl: 'Origin URL (sourceUrl) *',
+    lblSourceLang: 'Source Language (sourceLang)',
+    lblProtocol: 'Public Protocol',
+    lblRewriteDomains: 'Rewrite Domains (comma-separated)',
+    lblIgnorePaths: 'Ignore Path Prefixes (comma-separated)',
+    lblSkipTags: 'Skip HTML Tags (comma-separated)',
+    lblAliases: 'Subdomain Aliases (e.g. cn=zh, tw=zt, jp=ja)',
+    lblEnabledLangs: 'Enabled Languages',
+    langAllMode: 'All Languages (Clear)',
+    selectAll: 'Select All',
+    invertSel: 'Invert',
+    langGridHint: 'Leave all unchecked to enable all languages; check specific languages to restrict.',
+    lblSourceHeaders: 'Custom Origin Headers (JSON, e.g. {"Host":"www.yourdomain.com"})',
+    optSeo: 'Auto SEO / hreflang',
+    optCookies: 'Forward & Rewrite Cookies',
+    optMethods: 'Allow POST / non-GET',
+    optRtl: 'Auto dir="rtl" for RTL',
+    saveSiteBtn: 'Save Site & Hot Reload',
+    statUptime: 'Uptime',
+    statPorts: 'Proxy :{p} / Admin :{a}',
+    statRequests: 'Total Requests',
+    statTranslatedPages: 'Translated pages: {n}',
+    statHitRate: 'Cache Hit Rate',
+    statHitSub: 'Hits {h} / API {a}',
+    statTotalPhrases: 'Cached Phrases',
+    statCacheSub: '{l} languages, {d} unsaved',
+    statMem: 'Memory (RSS)',
+    statErrors: 'Errors',
+    statErrSub: 'API {a} / Origin {p}',
+    cfgFile: 'Config file',
+    transModel: 'Model',
+    modelUnset: 'Not configured — set in Translation API tab',
+    debugLogs: 'Debug logs',
+    on: 'ON',
+    off: 'OFF',
+    lastSave: 'Last disk save',
+    neverSaved: 'Not saved since startup',
+    dirtyBadge: 'Unsaved changes',
+    syncedBadge: 'Synced',
+    noCacheData: 'No cached phrases yet',
+    noSites: 'No sites configured yet. Click "+ Add Site" to get started.',
+    allLangsBadge: 'All Languages',
+    allLangsUnrestricted: 'All Languages (unrestricted)',
+    selectedCount: 'Selected {c} / {t}',
+    primaryPrefix: 'Primary',
+    aliasPrefix: 'Aliases',
+    aliasTag: 'alias',
+    addSiteTitle: 'Add Site',
+    editSiteTitle: 'Edit Site: {name}',
+    siteSaved: 'Site configuration saved and hot-reloaded',
+    siteDeleted: 'Site deleted and hot-reloaded',
+    confirmDeleteSite: 'Delete site {domain}?',
+    aliasFormatErr: 'Invalid alias "{item}". Use format like cn=zh, tw=zt',
+    apiKeyConfigured: 'Configured: {masked} (leave blank to keep)',
+    apiKeyEmpty: 'No API key configured',
+    envWarn: 'Note: Environment variables {list} are set and take precedence at runtime.',
+    transSaved: 'Translation settings saved and hot-reloaded',
+    testOk: 'Success ({ms}ms | {model})\\nTranslated: {out}',
+    noGlossary: 'No glossary entries',
+    fillGlossaryWarn: 'Please enter both source phrase and translation',
+    addedGlossaryHint: 'Added to list — click "Save & Hot Reload" to apply',
+    glossarySaved: 'Glossary saved and hot-reloaded',
+    cacheMeta: '[{lang}] {total} total entries, {matched} matched (showing {shown})',
+    cacheUnsaved: ' · unsaved changes',
+    noMatches: 'No matching entries',
+    cacheUpdated: 'Updated in memory (click "Save Cache to Disk" to persist)',
+    confirmDeleteCache: 'Delete this cached entry?',
+    cacheDeleted: 'Removed from memory',
+    logConnecting: 'Connecting...',
+    logConnected: 'Live',
+    logReconnecting: 'Disconnected, reconnecting...',
+    logDisconnected: 'Disconnected',
+    debugToggled: 'Debug logging {state}',
+    sessionExpired: 'Session expired, please sign in again',
+    reqFailed: 'Request failed ({code})'
+  },
+  zh: {
+    pageTitle: 'Translation Proxy 管理后台',
+    brandSub: '多语言反代管理后台',
+    loginSubtitle: '请输入管理后台密码以继续',
+    adminPassword: '管理员密码',
+    loginPlaceholder: '输入 admin.password 或 ADMIN_PASSWORD',
+    signIn: '登录',
+    logout: '退出登录',
+    navDashboard: '状态总览',
+    navLogs: '实时日志',
+    navSites: '站点管理',
+    navTranslation: '翻译服务',
+    navCorrections: '人工纠错',
+    navCache: '缓存管理',
+    toggleDebug: '切换调试日志',
+    reloadGlossary: '重载纠错字典',
+    saveCacheDisk: '立即保存缓存到磁盘',
+    refresh: '刷新',
+    runtimeInfo: '运行信息',
+    cacheByLang: '各语种内存缓存分布',
+    colLangCode: '语言代码',
+    colName: '名称',
+    colEntries: '词条数',
+    colStatus: '状态',
+    colBaseDomain: '根域名',
+    colSourceLang: '源语言',
+    colOrigin: '回源地址',
+    colEnabledLangs: '启用语种',
+    colOptions: '选项',
+    colActions: '操作',
+    colOriginal: '原文',
+    colFixedTrans: '指定译文',
+    colSourceKey: '原文 Key',
+    colTranslation: '当前译文',
+    colHits: '命中次数',
+    levelAll: '全部级别',
+    logFilterPh: '关键词 / 域名 / 标签过滤...',
+    autoScroll: '自动滚动',
+    pause: '暂停',
+    resume: '继续',
+    clear: '清屏',
+    addSite: '+ 新增站点',
+    transTitle: '翻译服务配置',
+    lblApiUrl: 'API 地址 (OpenAI 兼容)',
+    lblModel: '模型名称 (model)',
+    lblApiKey: 'API Key (留空则保留原密钥)',
+    clearApiKey: '清空 API Key（无鉴权本地节点如 Ollama）',
+    lblConcurrency: '单页并发数 (concurrency)',
+    lblTimeout: '单次请求超时 ms (timeoutMs)',
+    lblMaxChar: '单块最大字符 (maxCharChunk)',
+    lblCtxWin: '上下文长度 (contextWindow)',
+    lblTemp: '采样温度 (temperature)',
+    lblMaxItems: '单块条数 (maxItemsChunk)',
+    lblSysPrompt: 'System Prompt（可选）',
+    lblPromptTpl: 'Prompt 模板（支持 {{targetLanguage}} / {{sourceLanguage}} / {{text}}）',
+    saveHotReload: '保存并热生效',
+    testConnTitle: '一键测试翻译连通性',
+    lblTestText: '测试原文',
+    lblTargetLang: '目标语言',
+    sendTest: '发送测试请求',
+    testing: '测试中...',
+    glossaryTitle: '人工纠错字典',
+    toggleJson: '切换 JSON 编辑',
+    addGlossaryEntry: '新增纠错词条',
+    lblGlossaryLang: '目标语言代码（如 zh / ja / _global）',
+    lblGlossarySrc: '原文（忽略大小写）',
+    lblGlossaryDst: '指定译文',
+    phGlossarySrc: '例如：Example Brand',
+    phGlossaryDst: '例如：示例品牌',
+    addToList: '添加到列表',
+    cacheTitle: '内存缓存查改删',
+    cacheSearchPh: '输入原文或译文关键词检索（最多返回前 80 条）...',
+    search: '搜索',
+    close: '关闭',
+    cancel: '取消',
+    edit: '编辑',
+    del: '删除',
+    updateBtn: '修改',
+    lblSiteName: '站点名称',
+    lblBaseDomain: '根域名 (baseDomain) *',
+    lblPrimaryHost: '主站域名 (primaryHost)',
+    lblSourceUrl: '回源地址 (sourceUrl) *',
+    lblSourceLang: '源站语言 (sourceLang)',
+    lblProtocol: '公开协议 (publicProtocol)',
+    lblRewriteDomains: '需重写域名 (rewriteDomains，逗号分隔)',
+    lblIgnorePaths: '忽略路径前缀 (ignorePaths，逗号分隔)',
+    lblSkipTags: '跳过标签 (skipTags，逗号分隔)',
+    lblAliases: '子域名别名 (subdomainAliases，如 cn=zh, tw=zt, jp=ja)',
+    lblEnabledLangs: '启用语种 (enabledLanguages)',
+    langAllMode: '全部语种（清空勾选）',
+    selectAll: '全选',
+    invertSel: '反选',
+    langGridHint: '不勾选任何语种 = 启用全部语种；勾选指定语种 = 仅启用所选语种。',
+    lblSourceHeaders: '自定义回源请求头 (sourceHeaders JSON，例如 {"Host":"www.yourdomain.com"})',
+    optSeo: '自动注入 SEO/hreflang',
+    optCookies: '透传与重写 Cookie',
+    optMethods: '允许 POST 等非 GET 请求',
+    optRtl: 'RTL 语种自动设 dir="rtl"',
+    saveSiteBtn: '保存站点并热生效',
+    statUptime: '运行时长',
+    statPorts: '代理端口 :{p} / 后台 :{a}',
+    statRequests: '代理请求总数',
+    statTranslatedPages: '已翻译页面: {n}',
+    statHitRate: '短语缓存命中率',
+    statHitSub: '命中 {h} / API {a}',
+    statTotalPhrases: '内存缓存总词条',
+    statCacheSub: '{l} 种语言，待落盘 {d} 种',
+    statMem: '进程内存 (RSS)',
+    statErrors: '异常计数',
+    statErrSub: 'API 失败 {a} / 回源失败 {p}',
+    cfgFile: '配置文件',
+    transModel: '翻译模型',
+    modelUnset: '尚未配置，请前往「翻译服务」填写',
+    debugLogs: '调试日志',
+    on: '开启',
+    off: '关闭',
+    lastSave: '上次落盘',
+    neverSaved: '本次启动后尚未落盘',
+    dirtyBadge: '有新增未落盘',
+    syncedBadge: '已同步',
+    noCacheData: '暂无缓存数据',
+    noSites: '尚未配置任何站点，请点击右上角「+ 新增站点」开始配置。',
+    allLangsBadge: '全部语种',
+    allLangsUnrestricted: '全部语种 (未限制)',
+    selectedCount: '已选 {c} / {t} 种',
+    primaryPrefix: '主站',
+    aliasPrefix: '别名',
+    aliasTag: '别名',
+    addSiteTitle: '新增站点',
+    editSiteTitle: '编辑站点: {name}',
+    siteSaved: '站点配置已保存并热生效',
+    siteDeleted: '站点已删除并热生效',
+    confirmDeleteSite: '确定删除站点 {domain} ？',
+    aliasFormatErr: '子域名别名格式错误: "{item}"，请使用如 cn=zh, tw=zt 的格式',
+    apiKeyConfigured: '当前已配置: {masked}（留空不修改）',
+    apiKeyEmpty: '当前未配置 API Key',
+    envWarn: '提示：当前容器设置了环境变量 {list}，这些字段运行时会优先取环境变量值。',
+    transSaved: '翻译服务配置已保存并热生效',
+    testOk: '测试成功 ({ms}ms | {model})\\n译文: {out}',
+    noGlossary: '暂无纠错词条',
+    fillGlossaryWarn: '请填写原文和指定译文',
+    addedGlossaryHint: '已加入列表，请点击右上角「保存并热生效」',
+    glossarySaved: '人工纠错字典已保存并热生效',
+    cacheMeta: '语言 [{lang}] 共 {total} 条缓存，当前匹配 {matched} 条（展示前 {shown} 条）',
+    cacheUnsaved: ' · 有未落盘变更',
+    noMatches: '无匹配词条',
+    cacheUpdated: '已更新内存缓存（可点击右上角立即落盘）',
+    confirmDeleteCache: '确定删除该条缓存？',
+    cacheDeleted: '已从内存删除',
+    logConnecting: '连接中...',
+    logConnected: '实时连接中',
+    logReconnecting: '断开，正在重连...',
+    logDisconnected: '已断开',
+    debugToggled: '调试日志已{state}',
+    sessionExpired: '会话已过期，请重新登录',
+    reqFailed: '请求失败 ({code})'
+  }
+};
+
+function detectUiLang() {
+  try {
+    const saved = localStorage.getItem('mtp_admin_lang');
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch {}
+  return ((navigator.language || '').toLowerCase().startsWith('zh')) ? 'zh' : 'en';
+}
+
+let uiLang = detectUiLang();
+let state = { activeTab: 'dashboard', sites: [], languages: {}, lastTrans: null, lastEnv: null, corrections: {}, corrRows: [], cacheItems: [], corrJsonMode: false, logSource: null, logPaused: false, logStateKey: 'logDisconnected', logConnected: false, logs: [] };
+
+function t(key, vars) {
+  let str = (I18N[uiLang] && I18N[uiLang][key]) || I18N.en[key] || key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.split('{' + k + '}').join(String(v));
+    }
+  }
+  return str;
+}
+
+function applyUiLanguage() {
+  document.documentElement.lang = uiLang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('.lang-switch-btn').forEach(btn => {
+    btn.textContent = uiLang === 'zh' ? 'Switch to English' : '切换中文';
+  });
+  $('btnLogPause').textContent = state.logPaused ? t('resume') : t('pause');
+  setLogStatus(state.logConnected, t(state.logStateKey));
+  if (!$('appView').classList.contains('hidden')) {
+    if (state.activeTab === 'dashboard') loadDashboard();
+    if (state.sites) renderSitesTable();
+    if (state.lastTrans) fillTranslationForm(state.lastTrans, state.lastEnv);
+    if (state.activeTab === 'corrections') renderCorrections();
+    if (state.activeTab === 'cache') searchCache();
+    updateLangSummary();
+  }
+}
+
+document.querySelectorAll('.lang-switch-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    uiLang = uiLang === 'zh' ? 'en' : 'zh';
+    try { localStorage.setItem('mtp_admin_lang', uiLang); } catch {}
+    applyUiLanguage();
+  });
+});
 
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -2151,12 +2528,13 @@ function updateLangSummary() {
     if (cb.checked) checkedCount++;
   });
   const badge = $('sLangSummary');
+  if (!badge) return;
   if (checkedCount === 0) {
     badge.className = 'badge b-green';
-    badge.textContent = '全部语种 (未限制)';
+    badge.textContent = t('allLangsUnrestricted');
   } else {
     badge.className = 'badge b-blue';
-    badge.textContent = '已选 ' + checkedCount + ' / ' + chks.length + ' 种';
+    badge.textContent = t('selectedCount', { c: checkedCount, t: chks.length });
   }
 }
 
@@ -2170,7 +2548,7 @@ function renderSiteLangCheckboxes(selectedList, aliasesObj) {
       const mapped = typeof aliasMap[code] === 'string' ? aliasMap[code].toLowerCase() : '';
       const iconCode = mapped || code;
       const baseName = state.languages[mapped]?.name || code;
-      entries.push({ code, name: mapped ? (baseName + ' (别名)') : code, iconCode });
+      entries.push({ code, name: mapped ? (baseName + ' (' + t('aliasTag') + ')') : code, iconCode });
     }
   }
   for (const [code, cfg] of Object.entries(state.languages)) {
@@ -2209,7 +2587,8 @@ $('btnLangInvert').addEventListener('click', () => {
 function fmtUptime(ms) {
   const s = Math.floor(ms / 1000);
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return (d ? d + '天 ' : '') + h + '时 ' + m + '分 ' + sec + '秒';
+  if (uiLang === 'zh') return (d ? d + '天 ' : '') + h + '时 ' + m + '分 ' + sec + '秒';
+  return (d ? d + 'd ' : '') + h + 'h ' + m + 'm ' + sec + 's';
 }
 
 async function api(url, opts = {}) {
@@ -2220,10 +2599,10 @@ async function api(url, opts = {}) {
   });
   if (r.status === 401 && url !== '/api/login') {
     showLogin();
-    throw new Error('会话已过期，请重新登录');
+    throw new Error(t('sessionExpired'));
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || '请求失败 (' + r.status + ')');
+  if (!r.ok) throw new Error(data.error || t('reqFailed', { code: r.status }));
   return data;
 }
 
@@ -2240,7 +2619,6 @@ function showApp() {
   loadConfig();
 }
 
-// Auth
 $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('loginError').classList.add('hidden');
@@ -2258,10 +2636,10 @@ $('logoutBtn').addEventListener('click', async () => {
   showLogin();
 });
 
-// Tabs
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.tab;
+    state.activeTab = tab;
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.tab-sec').forEach(sec => sec.classList.toggle('hidden', sec.id !== 'tab-' + tab));
     if (tab === 'dashboard') loadDashboard();
@@ -2272,35 +2650,34 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
   });
 });
 
-// Dashboard
 async function loadDashboard() {
   try {
     const d = await api('/api/status');
     $('dashCards').innerHTML = [
-      ['运行时长', fmtUptime(d.uptimeMs), '代理端口 :' + d.server.proxyPort + ' / 后台 :' + d.server.adminPort],
-      ['代理请求总数', d.stats.totalRequests.toLocaleString(), '已翻译页面: ' + d.stats.translatedPages.toLocaleString()],
-      ['短语缓存命中率', d.stats.hitRate + '%', '命中 ' + (d.stats.phraseCacheHits + d.stats.phraseCorrectionHits).toLocaleString() + ' / API ' + d.stats.phraseApiCalls.toLocaleString()],
-      ['内存缓存总词条', d.stats.totalPhrases.toLocaleString(), d.stats.cachedLanguages + ' 种语言，待落盘 ' + d.stats.dirtyLanguages.length + ' 种'],
-      ['进程内存 (RSS)', d.memory.rssMb + ' MB', 'Heap: ' + d.memory.heapUsedMb + ' / ' + d.memory.heapTotalMb + ' MB'],
-      ['异常计数', (d.stats.apiErrors + d.stats.proxyErrors), 'API 失败 ' + d.stats.apiErrors + ' / 回源失败 ' + d.stats.proxyErrors]
+      [t('statUptime'), fmtUptime(d.uptimeMs), t('statPorts', { p: d.server.proxyPort, a: d.server.adminPort })],
+      [t('statRequests'), d.stats.totalRequests.toLocaleString(), t('statTranslatedPages', { n: d.stats.translatedPages.toLocaleString() })],
+      [t('statHitRate'), d.stats.hitRate + '%', t('statHitSub', { h: (d.stats.phraseCacheHits + d.stats.phraseCorrectionHits).toLocaleString(), a: d.stats.phraseApiCalls.toLocaleString() })],
+      [t('statTotalPhrases'), d.stats.totalPhrases.toLocaleString(), t('statCacheSub', { l: d.stats.cachedLanguages, d: d.stats.dirtyLanguages.length })],
+      [t('statMem'), d.memory.rssMb + ' MB', 'Heap: ' + d.memory.heapUsedMb + ' / ' + d.memory.heapTotalMb + ' MB'],
+      [t('statErrors'), (d.stats.apiErrors + d.stats.proxyErrors), t('statErrSub', { a: d.stats.apiErrors, p: d.stats.proxyErrors })]
     ].map(([k, v, sub]) => '<div class="card"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="sub">' + esc(sub) + '</div></div>').join('');
 
     $('dashMeta').innerHTML =
-      '配置文件: ' + esc(d.server.configPath) + '<br>' +
-      '翻译模型: ' + (d.server.model ? (esc(d.server.model) + ' (' + esc(d.server.apiUrl) + ')') : '<span class="badge b-yellow">尚未配置，请前往「翻译服务」填写</span>') + '<br>' +
-      '调试日志: ' + (d.server.debug ? '<span class="badge b-green">开启</span>' : '<span class="badge b-blue">关闭</span>') +
-      ' &nbsp;|&nbsp; 上次落盘: ' + (d.stats.lastCacheSaveAt ? new Date(d.stats.lastCacheSaveAt).toLocaleString() : '本次启动后尚未落盘');
+      esc(t('cfgFile')) + ': ' + esc(d.server.configPath) + '<br>' +
+      esc(t('transModel')) + ': ' + (d.server.model ? (esc(d.server.model) + ' (' + esc(d.server.apiUrl) + ')') : '<span class="badge b-yellow">' + esc(t('modelUnset')) + '</span>') + '<br>' +
+      esc(t('debugLogs')) + ': ' + (d.server.debug ? '<span class="badge b-green">' + esc(t('on')) + '</span>' : '<span class="badge b-blue">' + esc(t('off')) + '</span>') +
+      ' &nbsp;|&nbsp; ' + esc(t('lastSave')) + ': ' + (d.stats.lastCacheSaveAt ? new Date(d.stats.lastCacheSaveAt).toLocaleString() : esc(t('neverSaved')));
 
     $('dashLangTable').innerHTML = d.langStats.length
-      ? d.langStats.map(x => '<tr><td class="mono"><span class="lang-inline">' + langIconHtml(x.lang, 18) + esc(x.lang) + '</span></td><td>' + esc(x.name) + '</td><td>' + x.count.toLocaleString() + '</td><td>' + (x.dirty ? '<span class="badge b-yellow">有新增未落盘</span>' : '<span class="badge b-green">已同步</span>') + '</td></tr>').join('')
-      : '<tr><td colspan="4" style="color:var(--muted);">暂无缓存数据</td></tr>';
+      ? d.langStats.map(x => '<tr><td class="mono"><span class="lang-inline">' + langIconHtml(x.lang, 18) + esc(x.lang) + '</span></td><td>' + esc(x.name) + '</td><td>' + x.count.toLocaleString() + '</td><td>' + (x.dirty ? '<span class="badge b-yellow">' + esc(t('dirtyBadge')) + '</span>' : '<span class="badge b-green">' + esc(t('syncedBadge')) + '</span>') + '</td></tr>').join('')
+      : '<tr><td colspan="4" style="color:var(--muted);">' + esc(t('noCacheData')) + '</td></tr>';
   } catch (err) { toast(err.message, true); }
 }
 
 async function doSaveCache() {
   try {
     const r = await api('/api/actions/save-cache', { method: 'POST' });
-    toast(r.message || '保存成功');
+    toast(r.message || 'OK');
     loadDashboard();
   } catch (err) { toast(err.message, true); }
 }
@@ -2312,11 +2689,13 @@ $('btnReloadCorr').addEventListener('click', async () => {
   catch (err) { toast(err.message, true); }
 });
 $('btnToggleDebug').addEventListener('click', async () => {
-  try { const r = await api('/api/actions/toggle-debug', { method: 'POST', body: {} }); toast('调试日志已' + (r.debug ? '开启' : '关闭')); loadDashboard(); }
-  catch (err) { toast(err.message, true); }
+  try {
+    const r = await api('/api/actions/toggle-debug', { method: 'POST', body: {} });
+    toast(t('debugToggled', { state: r.debug ? t('on') : t('off') }));
+    loadDashboard();
+  } catch (err) { toast(err.message, true); }
 });
 
-// Live Logs (SSE)
 function formatLogLineHtml(entry) {
   return '<div class="log-line"><span class="log-time">' + esc(entry.time) + '</span>' +
     '<span class="log-tag">[' + esc(entry.tag) + ']</span>' +
@@ -2343,46 +2722,52 @@ function appendLogEntry(entry) {
   if ($('logAutoScroll').checked) term.scrollTop = term.scrollHeight;
 }
 function setLogStatus(connected, text) {
+  state.logConnected = connected;
   $('logStatus').innerHTML = '<span class="dot ' + (connected ? 'dot-on' : 'dot-off') + '"></span>' + esc(text);
 }
 function startLogStream() {
   if (state.logSource) return;
-  setLogStatus(false, '连接中...');
+  state.logStateKey = 'logConnecting';
+  setLogStatus(false, t('logConnecting'));
   const es = new EventSource('/api/logs/stream?history=250');
   state.logSource = es;
   es.addEventListener('init', (e) => {
-    setLogStatus(true, '实时连接中');
+    state.logStateKey = 'logConnected';
+    setLogStatus(true, t('logConnected'));
     state.logs = JSON.parse(e.data || '[]');
     renderAllLogs();
   });
   es.onmessage = (e) => {
-    setLogStatus(true, '实时连接中');
+    state.logStateKey = 'logConnected';
+    setLogStatus(true, t('logConnected'));
     try { appendLogEntry(JSON.parse(e.data)); } catch {}
   };
-  es.onerror = () => { setLogStatus(false, '断开，正在重连...'); };
+  es.onerror = () => { state.logStateKey = 'logReconnecting'; setLogStatus(false, t('logReconnecting')); };
 }
 function stopLogStream() {
   if (state.logSource) {
     state.logSource.close();
     state.logSource = null;
-    setLogStatus(false, '已断开');
+    state.logStateKey = 'logDisconnected';
+    setLogStatus(false, t('logDisconnected'));
   }
 }
 $('logLevelFilter').addEventListener('change', renderAllLogs);
 $('logSearchFilter').addEventListener('input', renderAllLogs);
 $('btnLogPause').addEventListener('click', () => {
   state.logPaused = !state.logPaused;
-  $('btnLogPause').textContent = state.logPaused ? '继续' : '暂停';
+  $('btnLogPause').textContent = state.logPaused ? t('resume') : t('pause');
   if (!state.logPaused) renderAllLogs();
 });
 $('btnLogClear').addEventListener('click', () => { state.logs = []; $('logTerminal').innerHTML = ''; });
 
-// Config (Sites + Translation)
 async function loadConfig() {
   try {
     const d = await api('/api/config');
     state.sites = d.sites || [];
     state.languages = d.languages || {};
+    state.lastTrans = d.translation;
+    state.lastEnv = d.envOverrides;
     renderSitesTable();
     fillTranslationForm(d.translation, d.envOverrides);
     populateLangSelects();
@@ -2400,12 +2785,12 @@ function populateLangSelects() {
 
 function renderSitesTable() {
   if (!state.sites.length) {
-    $('sitesTable').innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">尚未配置任何站点，请点击右上角「+ 新增站点」开始配置。</td></tr>';
+    $('sitesTable').innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">' + esc(t('noSites')) + '</td></tr>';
     return;
   }
   $('sitesTable').innerHTML = state.sites.map((s, idx) => {
     const aliases = (s.subdomainAliases && typeof s.subdomainAliases === 'object') ? s.subdomainAliases : {};
-    let langsHtml = '<span class="badge b-green">全部语种</span>';
+    let langsHtml = '<span class="badge b-green">' + esc(t('allLangsBadge')) + '</span>';
     if (Array.isArray(s.enabledLanguages) && s.enabledLanguages.length) {
       const shown = s.enabledLanguages.slice(0, 6);
       const chips = shown.map(code => {
@@ -2424,12 +2809,12 @@ function renderSitesTable() {
     ].filter(Boolean).join(' ');
     return '<tr>' +
       '<td><strong>' + esc(s.name || s.baseDomain) + '</strong></td>' +
-      '<td class="mono">' + esc(s.baseDomain) + '<div style="font-size:11px;color:var(--muted);">主站: ' + esc(s.primaryHost || 'www.' + s.baseDomain) + '</div></td>' +
+      '<td class="mono">' + esc(s.baseDomain) + '<div style="font-size:11px;color:var(--muted);">' + esc(t('primaryPrefix')) + ': ' + esc(s.primaryHost || 'www.' + s.baseDomain) + '</div></td>' +
       '<td class="mono"><span class="lang-inline">' + langIconHtml(s.sourceLang || 'en', 16) + esc(s.sourceLang || 'en') + '</span></td>' +
       '<td class="mono">' + esc(s.sourceUrl) + '</td>' +
-      '<td style="font-size:12px;">' + langsHtml + (aliasText ? '<div class="mono" style="font-size:11px;color:#93c5fd;margin-top:4px;">别名: ' + esc(aliasText) + '</div>' : '') + '</td>' +
+      '<td style="font-size:12px;">' + langsHtml + (aliasText ? '<div class="mono" style="font-size:11px;color:#93c5fd;margin-top:4px;">' + esc(t('aliasPrefix')) + ': ' + esc(aliasText) + '</div>' : '') + '</td>' +
       '<td>' + flags + '</td>' +
-      '<td><div class="row"><button onclick="openSiteModal(' + idx + ')">编辑</button><button class="danger" onclick="deleteSite(' + idx + ')">删除</button></div></td>' +
+      '<td><div class="row"><button onclick="openSiteModal(' + idx + ')">' + esc(t('edit')) + '</button><button class="danger" onclick="deleteSite(' + idx + ')">' + esc(t('del')) + '</button></div></td>' +
       '</tr>';
   }).join('');
 }
@@ -2437,7 +2822,7 @@ function renderSitesTable() {
 window.openSiteModal = function(idx) {
   const isNew = idx === -1;
   const s = isNew ? { sourceLang: 'en', publicProtocol: 'https', seo: true, forwardCookies: true, allowProxyMethods: true, skipTags: ['script','style','noscript','textarea','template'] } : state.sites[idx];
-  $('siteModalTitle').textContent = isNew ? '新增站点' : '编辑站点: ' + (s.name || s.baseDomain);
+  $('siteModalTitle').textContent = isNew ? t('addSiteTitle') : t('editSiteTitle', { name: s.name || s.baseDomain });
   $('sIdx').value = String(idx);
   $('sName').value = s.name || '';
   $('sBaseDomain').value = s.baseDomain || '';
@@ -2480,7 +2865,7 @@ function parseAliases(str) {
   const out = {};
   for (const item of splitCsv(str)) {
     const m = item.match(/^([a-zA-Z0-9-]+)\\s*(?:=|:|->)\\s*([a-zA-Z0-9-]+)$/);
-    if (!m) throw new Error('子域名别名格式错误: "' + item + '"，请使用如 cn=zh, tw=zt 的格式');
+    if (!m) throw new Error(t('aliasFormatErr', { item }));
     out[m[1].toLowerCase()] = m[2].toLowerCase();
   }
   return out;
@@ -2519,43 +2904,42 @@ $('siteForm').addEventListener('submit', async (e) => {
     state.sites = r.sites;
     renderSitesTable();
     closeSiteModal();
-    toast('站点配置已保存并热生效');
+    toast(t('siteSaved'));
   } catch (err) { toast(err.message, true); }
 });
 
 window.deleteSite = async function(idx) {
-  if (!confirm('确定删除站点 ' + state.sites[idx].baseDomain + ' ？')) return;
+  if (!confirm(t('confirmDeleteSite', { domain: state.sites[idx].baseDomain }))) return;
   try {
     const nextSites = state.sites.filter((_, i) => i !== idx);
     const r = await api('/api/sites', { method: 'PUT', body: { sites: nextSites } });
     state.sites = r.sites;
     renderSitesTable();
-    toast('站点已删除并热生效');
+    toast(t('siteDeleted'));
   } catch (err) { toast(err.message, true); }
 };
 
-// Translation
-function fillTranslationForm(t, envOverrides) {
-  $('tApiUrl').value = t.apiUrl || '';
-  $('tModel').value = t.model || '';
+function fillTranslationForm(tr, envOverrides) {
+  $('tApiUrl').value = tr.apiUrl || '';
+  $('tModel').value = tr.model || '';
   $('tApiKey').value = '';
-  $('tApiKey').placeholder = t.hasApiKey ? ('当前已配置: ' + t.apiKeyMasked + '（留空不修改）') : '当前未配置 API Key';
+  $('tApiKey').placeholder = tr.hasApiKey ? t('apiKeyConfigured', { masked: tr.apiKeyMasked }) : t('apiKeyEmpty');
   $('tClearKey').checked = false;
-  $('tConcurrency').value = t.concurrency ?? 12;
-  $('tTimeout').value = t.timeoutMs ?? 90000;
-  $('tMaxChar').value = t.maxCharChunk ?? 1000;
-  $('tMaxItems').value = t.maxItemsChunk ?? 1;
-  $('tCtxWin').value = t.contextWindow ?? 4096;
-  $('tTemp').value = t.temperature ?? 0;
-  $('tSysPrompt').value = t.systemPrompt || '';
-  $('tPromptTpl').value = t.promptTemplate || '';
+  $('tConcurrency').value = tr.concurrency ?? 12;
+  $('tTimeout').value = tr.timeoutMs ?? 90000;
+  $('tMaxChar').value = tr.maxCharChunk ?? 1000;
+  $('tMaxItems').value = tr.maxItemsChunk ?? 1;
+  $('tCtxWin').value = tr.contextWindow ?? 4096;
+  $('tTemp').value = tr.temperature ?? 0;
+  $('tSysPrompt').value = tr.systemPrompt || '';
+  $('tPromptTpl').value = tr.promptTemplate || '';
 
   const envList = [];
   if (envOverrides?.apiUrl) envList.push('TRANSLATION_API_URL');
   if (envOverrides?.apiKey) envList.push('TRANSLATION_API_KEY/TOKEN');
   if (envOverrides?.model) envList.push('TRANSLATION_MODEL');
   if (envList.length) {
-    $('envOverrideWarn').textContent = '提示：当前容器设置了环境变量 ' + envList.join(', ') + '，这些字段运行时会优先取环境变量值。';
+    $('envOverrideWarn').textContent = t('envWarn', { list: envList.join(', ') });
     $('envOverrideWarn').classList.remove('hidden');
   } else {
     $('envOverrideWarn').classList.add('hidden');
@@ -2584,14 +2968,14 @@ $('transForm').addEventListener('submit', async (e) => {
     });
     $('tApiKey').value = '';
     $('tClearKey').checked = false;
-    $('tApiKey').placeholder = r.hasApiKey ? ('当前已配置: ' + r.apiKeyMasked + '（留空不修改）') : '当前未配置 API Key';
-    toast('翻译服务配置已保存并热生效');
+    $('tApiKey').placeholder = r.hasApiKey ? t('apiKeyConfigured', { masked: r.apiKeyMasked }) : t('apiKeyEmpty');
+    toast(t('transSaved'));
   } catch (err) { toast(err.message, true); }
 });
 
 $('btnTestTrans').addEventListener('click', async () => {
   const btn = $('btnTestTrans');
-  btn.disabled = true; btn.textContent = '测试中...';
+  btn.disabled = true; btn.textContent = t('testing');
   $('testResult').classList.add('hidden');
   try {
     const r = await api('/api/translation/test', {
@@ -2609,18 +2993,17 @@ $('btnTestTrans').addEventListener('click', async () => {
       }
     });
     $('testResult').style.color = '#86efac';
-    $('testResult').textContent = '测试成功 (' + r.latencyMs + 'ms | ' + r.model + ')\\n译文: ' + r.translated;
+    $('testResult').textContent = t('testOk', { ms: r.latencyMs, model: r.model, out: r.translated });
     $('testResult').classList.remove('hidden');
   } catch (err) {
     $('testResult').style.color = '#fca5a5';
     $('testResult').textContent = err.message;
     $('testResult').classList.remove('hidden');
   } finally {
-    btn.disabled = false; btn.textContent = '发送测试请求';
+    btn.disabled = false; btn.textContent = t('sendTest');
   }
 });
 
-// Corrections
 async function loadCorrections() {
   try {
     const d = await api('/api/corrections');
@@ -2643,15 +3026,15 @@ function renderCorrections() {
   }
   state.corrRows = rows;
   $('corrTable').innerHTML = rows.length
-    ? rows.map((r, i) => '<tr><td class="mono">' + esc(r.lang) + '</td><td>' + esc(r.src) + '</td><td>' + esc(r.dst) + '</td><td><button class="danger" onclick="removeCorr(' + i + ')">删除</button></td></tr>').join('')
-    : '<tr><td colspan="4" style="color:var(--muted);">暂无纠错词条</td></tr>';
+    ? rows.map((r, i) => '<tr><td class="mono">' + esc(r.lang) + '</td><td>' + esc(r.src) + '</td><td>' + esc(r.dst) + '</td><td><button class="danger" onclick="removeCorr(' + i + ')">' + esc(t('del')) + '</button></td></tr>').join('')
+    : '<tr><td colspan="4" style="color:var(--muted);">' + esc(t('noGlossary')) + '</td></tr>';
 }
 
 $('btnAddCorr').addEventListener('click', () => {
   const lang = $('corrLang').value.trim() || 'zh';
   const src = $('corrSrc').value.trim();
   const dst = $('corrDst').value.trim();
-  if (!src || !dst) return toast('请填写原文和指定译文', true);
+  if (!src || !dst) return toast(t('fillGlossaryWarn'), true);
   if (lang === '_global') {
     state.corrections[src] = dst;
   } else {
@@ -2660,7 +3043,7 @@ $('btnAddCorr').addEventListener('click', () => {
   }
   $('corrSrc').value = ''; $('corrDst').value = '';
   renderCorrections();
-  toast('已加入列表，请点击右上角「保存并热生效」');
+  toast(t('addedGlossaryHint'));
 });
 
 window.removeCorr = function(idx) {
@@ -2687,11 +3070,10 @@ $('btnSaveCorr').addEventListener('click', async () => {
     const r = await api('/api/corrections', { method: 'PUT', body: { corrections: payload } });
     state.corrections = r.corrections;
     renderCorrections();
-    toast('人工纠错字典已保存并热生效');
+    toast(t('glossarySaved'));
   } catch (err) { toast(err.message, true); }
 });
 
-// Cache Inspector
 async function initCacheTab() {
   if (!Object.keys(state.languages).length) await loadConfig();
   searchCache();
@@ -2703,15 +3085,20 @@ async function searchCache() {
     const q = $('cacheQuery').value.trim();
     const d = await api('/api/cache/search?lang=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(q) + '&limit=80');
     state.cacheItems = d.items || [];
-    $('cacheMeta').textContent = '语言 [' + d.lang + '] 共 ' + d.totalInLang.toLocaleString() + ' 条缓存，当前匹配 ' + d.matchedCount.toLocaleString() + ' 条（展示前 ' + d.items.length + ' 条）' + (d.dirty ? ' · 有未落盘变更' : '');
+    $('cacheMeta').textContent = t('cacheMeta', {
+      lang: d.lang,
+      total: d.totalInLang.toLocaleString(),
+      matched: d.matchedCount.toLocaleString(),
+      shown: d.items.length
+    }) + (d.dirty ? t('cacheUnsaved') : '');
     $('cacheTable').innerHTML = d.items.length
       ? d.items.map((it, idx) => '<tr>' +
           '<td class="mono" style="word-break:break-word;">' + esc(it.key) + '</td>' +
           '<td><input id="ce-' + idx + '" value="' + esc(it.translation) + '" /></td>' +
           '<td>' + esc(it.hits) + '</td>' +
-          '<td><div class="row"><button class="primary" onclick="saveCacheItem(' + idx + ')">修改</button><button class="danger" onclick="delCacheItem(' + idx + ')">删除</button></div></td>' +
+          '<td><div class="row"><button class="primary" onclick="saveCacheItem(' + idx + ')">' + esc(t('updateBtn')) + '</button><button class="danger" onclick="delCacheItem(' + idx + ')">' + esc(t('del')) + '</button></div></td>' +
           '</tr>').join('')
-      : '<tr><td colspan="4" style="color:var(--muted);">无匹配词条</td></tr>';
+      : '<tr><td colspan="4" style="color:var(--muted);">' + esc(t('noMatches')) + '</td></tr>';
   } catch (err) { toast(err.message, true); }
 }
 $('btnSearchCache').addEventListener('click', searchCache);
@@ -2726,22 +3113,23 @@ window.saveCacheItem = async function(idx) {
   try {
     await api('/api/cache/entry', { method: 'PUT', body: { lang, key: item.key, translation } });
     item.translation = translation;
-    toast('已更新内存缓存（可点击右上角立即落盘）');
+    toast(t('cacheUpdated'));
   } catch (err) { toast(err.message, true); }
 };
 window.delCacheItem = async function(idx) {
   const item = state.cacheItems[idx];
   if (!item) return;
   const lang = $('cacheLangSel').value;
-  if (!confirm('确定删除该条缓存？')) return;
+  if (!confirm(t('confirmDeleteCache'))) return;
   try {
     await api('/api/cache/entry', { method: 'DELETE', body: { lang, key: item.key } });
-    toast('已从内存删除');
+    toast(t('cacheDeleted'));
     searchCache();
   } catch (err) { toast(err.message, true); }
 };
 
 // Boot
+applyUiLanguage();
 api('/api/me').then(d => d.authenticated ? showApp() : showLogin()).catch(() => showLogin());
 </script>
 </body>
@@ -2770,33 +3158,33 @@ async function bootstrap() {
     }, CONFIG.cache.saveIntervalMs);
 
     app.listen(CONFIG.server.port, () => {
-        logInfo('SYS', `通用多语言翻译代理已启动: http://0.0.0.0:${CONFIG.server.port}`);
-        logInfo('SYS', `配置文件: ${CONFIG.configPath}`);
+        logInfo('SYS', `Multilingual Translation Proxy listening on http://0.0.0.0:${CONFIG.server.port}`);
+        logInfo('SYS', `Config file: ${CONFIG.configPath}`);
         if (CONFIG.translation.apiUrl && CONFIG.translation.model) {
-            logInfo('SYS', `翻译模型: ${CONFIG.translation.model} (${CONFIG.translation.apiUrl})`);
+            logInfo('SYS', `Translation model: ${CONFIG.translation.model} (${CONFIG.translation.apiUrl})`);
         } else {
-            logWarn('SYS', '尚未配置翻译服务 (translation.apiUrl / translation.model)，请在 config.json 或管理后台配置。');
+            logWarn('SYS', 'Translation backend (translation.apiUrl / translation.model) is not configured yet.');
         }
         if (CONFIG.sites.length > 0) {
-            logInfo('SYS', `已加载站点 (${CONFIG.sites.length}): ${CONFIG.sites.map(s => `${s.baseDomain} -> ${s.sourceUrl}`).join(', ')}`);
+            logInfo('SYS', `Loaded sites (${CONFIG.sites.length}): ${CONFIG.sites.map(s => `${s.baseDomain} -> ${s.sourceUrl}`).join(', ')}`);
         } else {
-            logWarn('SYS', '尚未配置任何站点，请在 config.json 或管理后台添加站点。');
+            logWarn('SYS', 'No sites configured yet. Add a site in config.json or the Admin Panel.');
         }
     });
 
     if (CONFIG.admin.enabled) {
         if (!CONFIG.admin.password) {
-            logWarn('ADMIN', '未配置 admin.password（或环境变量 ADMIN_PASSWORD），出于安全考虑已跳过启动管理后台。');
+            logWarn('ADMIN', 'admin.password (or ADMIN_PASSWORD env) is empty; admin panel disabled for security.');
         } else {
             const adminApp = createAdminApp();
             adminApp.listen(CONFIG.admin.port, CONFIG.admin.host, () => {
-                logInfo('ADMIN', `管理后台已启动: http://${CONFIG.admin.host}:${CONFIG.admin.port}`);
+                logInfo('ADMIN', `Admin panel listening on http://${CONFIG.admin.host}:${CONFIG.admin.port}`);
             });
         }
     }
 }
 
 bootstrap().catch((err) => {
-    logError('SYS', `服务启动失败: ${err.message}`);
+    logError('SYS', `Startup failed: ${err.message}`);
     process.exit(1);
 });
