@@ -504,19 +504,34 @@ function normalizeCacheKey(text) {
 }
 
 async function loadPhraseCache() {
+    let loadedCount = 0;
+    let failedCount = 0;
     try {
         await fs.mkdir(CONFIG.cache.dir, { recursive: true });
         const files = await fs.readdir(CONFIG.cache.dir);
         for (const file of files) {
-            if (file.endsWith('.json')) {
-                const lang = file.replace('.json', '');
-                const data = await fs.readFile(path.join(CONFIG.cache.dir, file), 'utf-8');
-                globalTranslationCache[lang] = JSON.parse(data);
+            if (!file.endsWith('.json')) continue;
+            const lang = file.slice(0, -5);
+            const filePath = path.join(CONFIG.cache.dir, file);
+            try {
+                const data = await fs.readFile(filePath, 'utf-8');
+                const parsed = JSON.parse(data);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    globalTranslationCache[lang] = parsed;
+                    loadedCount++;
+                } else {
+                    failedCount++;
+                    logWarn('SYS', `缓存文件 ${file} 结构无效（非对象），已跳过`);
+                }
+            } catch (fileErr) {
+                failedCount++;
+                logError('SYS', `加载缓存文件 ${file} 失败，已跳过: ${fileErr.message}`);
             }
         }
-        logInfo('SYS', `缓存加载完成: ${Object.keys(globalTranslationCache).length} 种语言 (${CONFIG.cache.dir})`);
+        const suffix = failedCount > 0 ? `，跳过损坏文件 ${failedCount} 个` : '';
+        logInfo('SYS', `缓存加载完成: ${loadedCount} 种语言${suffix} (${CONFIG.cache.dir})`);
     } catch (e) {
-        logError('SYS', '加载缓存失败: ' + e.message);
+        logError('SYS', '读取缓存目录失败: ' + e.message);
     }
 }
 
@@ -532,6 +547,10 @@ async function savePhraseCache() {
     const langsToSave = Array.from(dirtyLangs);
     dirtyLangs.clear();
 
+    const savedLangs = [];
+    const failedLangs = [];
+    let lastError = null;
+
     try {
         await fs.mkdir(CONFIG.cache.dir, { recursive: true });
         for (const lang of langsToSave) {
@@ -545,14 +564,37 @@ async function savePhraseCache() {
                     delete cache[sorted[i]];
                 }
             }
-            await fs.writeFile(path.join(CONFIG.cache.dir, `${lang}.json`), JSON.stringify(cache), 'utf-8');
+
+            const finalPath = path.join(CONFIG.cache.dir, `${lang}.json`);
+            const tmpPath = path.join(CONFIG.cache.dir, `${lang}.json.tmp`);
+            try {
+                await fs.writeFile(tmpPath, JSON.stringify(cache), 'utf-8');
+                await fs.rename(tmpPath, finalPath);
+                savedLangs.push(lang);
+            } catch (langErr) {
+                failedLangs.push(lang);
+                lastError = langErr;
+                await fs.unlink(tmpPath).catch(() => {});
+                logError('CACHE', `保存缓存文件 ${lang}.json 失败: ${langErr.message}`);
+            }
         }
-        STATS.lastCacheSaveAt = Date.now();
-        logInfo('CACHE', `缓存持久化成功 (本次更新 ${langsToSave.length} 种语言: ${langsToSave.join(', ')})`);
-        return { savedLangs: langsToSave, skipped: false };
+
+        if (failedLangs.length > 0) {
+            failedLangs.forEach(lang => dirtyLangs.add(lang));
+        }
+        if (savedLangs.length > 0) {
+            STATS.lastCacheSaveAt = Date.now();
+            logInfo('CACHE', `缓存持久化成功 (本次更新 ${savedLangs.length} 种语言: ${savedLangs.join(', ')})`);
+        }
+        if (lastError) {
+            throw lastError;
+        }
+        return { savedLangs, skipped: false };
     } catch (e) {
-        langsToSave.forEach(lang => dirtyLangs.add(lang));
-        logError('CACHE', '保存缓存失败: ' + e.message);
+        if (savedLangs.length === 0 && failedLangs.length === 0) {
+            langsToSave.forEach(lang => dirtyLangs.add(lang));
+            logError('CACHE', '保存缓存失败: ' + e.message);
+        }
         throw e;
     } finally {
         STATS.isSavingCache = false;
@@ -2707,9 +2749,9 @@ api('/api/me').then(d => d.authenticated ? showApp() : showLogin()).catch(() => 
 }
 
 // -----------------------------------------------------------
-// --- 启动代理服务与管理后台 ---
+// --- 启动代理服务与管理后台 (先加载完缓存再对外监听) ---
 // -----------------------------------------------------------
-app.listen(CONFIG.server.port, async () => {
+async function bootstrap() {
     await loadCorrectionsFile();
     await loadPhraseCache();
 
@@ -2717,20 +2759,30 @@ app.listen(CONFIG.server.port, async () => {
         if (dirtyLangs.size > 0) {
             await savePhraseCache().catch(() => {});
         }
+        // 清理过期的后台会话与登录频控记录
+        const now = Date.now();
+        for (const [token, sess] of adminSessions.entries()) {
+            if (now > sess.expiresAt) adminSessions.delete(token);
+        }
+        for (const [ip, rec] of loginAttempts.entries()) {
+            if (now > rec.resetAt) loginAttempts.delete(ip);
+        }
     }, CONFIG.cache.saveIntervalMs);
 
-    logInfo('SYS', `通用多语言翻译代理已启动: http://0.0.0.0:${CONFIG.server.port}`);
-    logInfo('SYS', `配置文件: ${CONFIG.configPath}`);
-    if (CONFIG.translation.apiUrl && CONFIG.translation.model) {
-        logInfo('SYS', `翻译模型: ${CONFIG.translation.model} (${CONFIG.translation.apiUrl})`);
-    } else {
-        logWarn('SYS', '尚未配置翻译服务 (translation.apiUrl / translation.model)，请在 config.json 或管理后台配置。');
-    }
-    if (CONFIG.sites.length > 0) {
-        logInfo('SYS', `已加载站点 (${CONFIG.sites.length}): ${CONFIG.sites.map(s => `${s.baseDomain} -> ${s.sourceUrl}`).join(', ')}`);
-    } else {
-        logWarn('SYS', '尚未配置任何站点，请在 config.json 或管理后台添加站点。');
-    }
+    app.listen(CONFIG.server.port, () => {
+        logInfo('SYS', `通用多语言翻译代理已启动: http://0.0.0.0:${CONFIG.server.port}`);
+        logInfo('SYS', `配置文件: ${CONFIG.configPath}`);
+        if (CONFIG.translation.apiUrl && CONFIG.translation.model) {
+            logInfo('SYS', `翻译模型: ${CONFIG.translation.model} (${CONFIG.translation.apiUrl})`);
+        } else {
+            logWarn('SYS', '尚未配置翻译服务 (translation.apiUrl / translation.model)，请在 config.json 或管理后台配置。');
+        }
+        if (CONFIG.sites.length > 0) {
+            logInfo('SYS', `已加载站点 (${CONFIG.sites.length}): ${CONFIG.sites.map(s => `${s.baseDomain} -> ${s.sourceUrl}`).join(', ')}`);
+        } else {
+            logWarn('SYS', '尚未配置任何站点，请在 config.json 或管理后台添加站点。');
+        }
+    });
 
     if (CONFIG.admin.enabled) {
         if (!CONFIG.admin.password) {
@@ -2742,4 +2794,9 @@ app.listen(CONFIG.server.port, async () => {
             });
         }
     }
+}
+
+bootstrap().catch((err) => {
+    logError('SYS', `服务启动失败: ${err.message}`);
+    process.exit(1);
 });

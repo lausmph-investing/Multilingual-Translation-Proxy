@@ -85,7 +85,9 @@ async function cleanCache() {
             }
 
             if (removedInFile > 0) {
-                await fs.writeFile(filePath, JSON.stringify(cleanCacheData, null, 2), 'utf-8');
+                const tmpPath = `${filePath}.tmp`;
+                await fs.writeFile(tmpPath, JSON.stringify(cleanCacheData, null, 2), 'utf-8');
+                await fs.rename(tmpPath, filePath);
                 logInfo(`[${lang}] 清理完成: 原始条目 ${originalKeys.length}，删除了 ${removedInFile} 条无效/损坏条目，剩余 ${Object.keys(cleanCacheData).length} 条。`);
                 totalRemovedCount += removedInFile;
             } else {
