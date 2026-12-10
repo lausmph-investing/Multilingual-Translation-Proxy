@@ -239,15 +239,15 @@ server {
 
 ## 配套 CMS 语言切换模块（内置国旗图标）
 
-项目在 `plugins/dist/` 下提供了可直接上传安装的语言切换插件/模块压缩包（已打包 `16px / 24px / 32px` 全套国旗图标，自带 `notranslate` 与 `data-no-translate` 防误译标记，支持子域名别名与浏览器端自动高亮当前语种）：
+项目提供了可直接上传安装的语言切换插件/模块压缩包（已打包 `16px / 24px / 32px` 全套国旗图标，自带 `notranslate` 与 `data-no-translate` 防误译标记，支持子域名别名与浏览器端自动高亮当前语种；也可在 [GitHub Releases](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/releases/latest) 页面下载）：
 
-- **WordPress 插件**：`plugins/dist/mtp-language-switcher-wordpress.zip`
+- **WordPress 插件**：[点击下载 `mtp-language-switcher-wordpress.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mtp-language-switcher-wordpress.zip)
   - 后台 **插件 → 安装插件 → 上传插件** 安装并启用。
   - 在 **设置 → Translation Switcher** 中配置根域名、启用的语种（带图标多选框）、子域名别名与样式。
   - 支持 3 种展示方式：一键开启全局悬浮按钮、短代码 `[mtp_language_switcher]`、以及小工具（外观 → 小工具）。
-- **Joomla 3 / 4 / 5 模块**：`plugins/dist/mod_mtp_language_switcher-joomla.zip`
+- **Joomla 3 / 4 / 5 模块**：[点击下载 `mod_mtp_language_switcher-joomla.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mod_mtp_language_switcher-joomla.zip)
   - 后台 **扩展 → 管理 → 安装** 上传安装，在模块管理中发布到对应模板位置并勾选启用语种。
-- **Joomla 1.5 模块**：`plugins/dist/mod_mtp_language_switcher-joomla15.zip`
+- **Joomla 1.5 模块**：[点击下载 `mod_mtp_language_switcher-joomla15.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mod_mtp_language_switcher-joomla15.zip)
   - 针对老版本 Joomla 1.5 站点兼容打包，同样内置全部国旗图标与下拉/图标/悬浮样式。
 
 ---

@@ -1,0 +1,47 @@
+name: Build Plugins and Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package WordPress and Joomla plugin archives
+        run: |
+          python3 - <<'PY'
+          import os, zipfile
+
+          os.makedirs('release-assets', exist_ok=True)
+
+          def make_zip(src_dir, zip_path, include_root_folder=False):
+              with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                  base = os.path.dirname(src_dir) if include_root_folder else src_dir
+                  for dirpath, dirnames, filenames in os.walk(src_dir):
+                      dirnames.sort()
+                      for fn in sorted(filenames):
+                          full = os.path.join(dirpath, fn)
+                          zf.write(full, os.path.relpath(full, base))
+
+          make_zip('plugins/wordpress/mtp-language-switcher', 'release-assets/mtp-language-switcher-wordpress.zip', include_root_folder=True)
+          make_zip('plugins/joomla/mod_mtp_language_switcher', 'release-assets/mod_mtp_language_switcher-joomla.zip', include_root_folder=False)
+          make_zip('plugins/joomla15/mod_mtp_language_switcher', 'release-assets/mod_mtp_language_switcher-joomla15.zip', include_root_folder=False)
+          PY
+          ls -lh release-assets/
+
+      - name: Create GitHub Release with Plugin Archives
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/mtp-language-switcher-wordpress.zip
+            release-assets/mod_mtp_language_switcher-joomla.zip
+            release-assets/mod_mtp_language_switcher-joomla15.zip

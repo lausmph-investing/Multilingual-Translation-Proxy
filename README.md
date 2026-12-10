@@ -225,11 +225,11 @@ See [docs/FEATURES.md](docs/FEATURES.md#1-html-translation-scope--exclusion-mark
 
 ## Bundled WordPress & Joomla Switcher Plugins
 
-Ready-to-upload packages with bundled `16px / 24px / 32px` flag icons are located in `plugins/dist/`:
+Ready-to-upload packages with bundled `16px / 24px / 32px` flag icons (also attached to every [GitHub Release](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/releases/latest)):
 
-- **WordPress**: `plugins/dist/mtp-language-switcher-wordpress.zip` (Floating button, `[mtp_language_switcher]` shortcode, and Classic Widget)
-- **Joomla 3 / 4 / 5**: `plugins/dist/mod_mtp_language_switcher-joomla.zip`
-- **Joomla 1.5 (Legacy)**: `plugins/dist/mod_mtp_language_switcher-joomla15.zip`
+- **WordPress** (Floating button, `[mtp_language_switcher]` shortcode, and Classic Widget): [Download `mtp-language-switcher-wordpress.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mtp-language-switcher-wordpress.zip)
+- **Joomla 3 / 4 / 5**: [Download `mod_mtp_language_switcher-joomla.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mod_mtp_language_switcher-joomla.zip)
+- **Joomla 1.5 (Legacy)**: [Download `mod_mtp_language_switcher-joomla15.zip`](https://github.com/lausmph-investing/Multilingual-Translation-Proxy/raw/main/plugins/dist/mod_mtp_language_switcher-joomla15.zip)
 
 ---
 
