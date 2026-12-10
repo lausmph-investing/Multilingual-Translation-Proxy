@@ -1,12 +1,11 @@
-version: '3.8'
-
 services:
   translation-proxy:
+    image: ${IMAGE_NAME:-ghcr.io/lausmph-investing/multilingual-translation-proxy:latest}
     build: .
-    container_name: translation-proxy
+    container_name: ${CONTAINER_NAME:-Multilingual-Translation-Proxy}
     ports:
-      - "8080:8080"
-      - "4000:4000"
+      - "${PROXY_BIND:-0.0.0.0}:${PROXY_PORT:-8080}:${PROXY_PORT:-8080}"
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-4000}:${ADMIN_PORT:-4000}"
     volumes:
       - ./config.json:/app/config.json
       - ./translation_corrections.json:/app/translation_corrections.json
@@ -14,14 +13,9 @@ services:
       - ./logs:/app/logs
     environment:
       - NODE_ENV=production
-      # 大规模多语言缓存可按需调大 V8 内存上限（单位 MB）
-      - NODE_OPTIONS=--max-old-space-size=4096
-      # 管理后台密码（设置后自动启用 4000 端口后台，也可直接写在 config.json 中）：
-      # - ADMIN_PASSWORD=change-me-strong-password
-      # 可选：通过环境变量覆盖 config.json 中的翻译服务配置
-      # - TRANSLATION_API_URL=https://your-llm-api/v1/chat/completions
-      # - TRANSLATION_API_KEY=your-api-key
-      # - TRANSLATION_MODEL=your-model-name
+      - PORT=${PROXY_PORT:-8080}
+      - ADMIN_PORT=${ADMIN_PORT:-4000}
+      - NODE_OPTIONS=--max-old-space-size=${MAX_OLD_SPACE_SIZE:-4096}
     restart: always
     logging:
       driver: "json-file"

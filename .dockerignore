@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+cache
+logs
+node_modules
+plugins
+config.json
+translation_corrections.json
+docker-compose*.yml
+deploy.sh
+README.md
+LICENSE
+*.log

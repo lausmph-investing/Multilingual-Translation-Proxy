@@ -19,56 +19,44 @@
 
 ---
 
-## 快速开始
+## 快速开始（推荐使用 `deploy.sh` 一键部署）
 
-### 1. 准备配置文件
-
-```bash
-cp config.example.json config.json
-cp translation_corrections.example.json translation_corrections.json
-```
-
-默认模板中**不包含任何预设网站或预设翻译模型**。你可以选择以下任意方式完成首次配置：
-
-- **方式 A（推荐，直接通过后台配置）**：在 `config.json` 中设置 `admin.password`（或通过环境变量 `ADMIN_PASSWORD` 传入），启动服务后打开 `http://127.0.0.1:4000`，在后台可视化添加站点与翻译模型即可热生效。
-- **方式 B（直接编辑 `config.json`）**：填入你的翻译接口与站点配置：
-
-```json
-{
-  "admin": {
-    "enabled": true,
-    "port": 4000,
-    "password": "change-me-strong-password"
-  },
-  "translation": {
-    "apiUrl": "https://your-llm-api/v1/chat/completions",
-    "apiKey": "YOUR_API_KEY",
-    "model": "YOUR_MODEL_NAME"
-  },
-  "sites": [
-    {
-      "name": "My Website",
-      "baseDomain": "yourdomain.com",
-      "primaryHost": "www.yourdomain.com",
-      "sourceUrl": "https://www.yourdomain.com",
-      "sourceLang": "en"
-    }
-  ]
-}
-```
-
-### 2. 使用 Docker Compose 启动
+### 1. 克隆并一键启动
 
 ```bash
-docker compose up -d --build
+git clone https://github.com/lausmph-investing/Multilingual-Translation-Proxy.git
+cd Multilingual-Translation-Proxy
+./deploy.sh
 ```
 
-或者使用 Node.js 直接运行（需 Node >= 18）：
+`deploy.sh` 会自动完成：
+- 检查 Docker / Docker Compose 环境
+- 初始化 `config.json`、`translation_corrections.json`、`cache/`、`logs/`（**绝不覆盖已有配置和缓存**）
+- 交互式引导配置容器名（默认 `Multilingual-Translation-Proxy`）、端口（默认代理 `8080` / 后台 `4000`）、内存上限、外部 Docker 网络（如 `web-common`）与后台登录密码（回车自动生成强密码）
+- 构建并启动容器，自动轮询 `/_proxy_health` 直到缓存加载完成并就绪
+
+默认模板中**不包含任何预设网站或预设翻译模型**。启动后直接打开管理后台 `http://127.0.0.1:4000` 登录，即可在界面里添加站点和翻译模型并热生效。
+
+### 2. 日常运维与升级命令
 
 ```bash
-npm install
-npm start
+./deploy.sh status          # 查看容器状态、内存占用与健康检查
+./deploy.sh logs            # 实时跟踪容器日志（可传行数如 ./deploy.sh logs 200）
+./deploy.sh update          # git pull 最新代码并重建重启容器
+./deploy.sh update --pull   # 直接拉取 GitHub (GHCR) 预构建镜像更新
+./deploy.sh reconfigure     # 重新交互配置端口、内存或外部 Docker 网络
+./deploy.sh restart         # 重启容器并等待缓存加载就绪
+./deploy.sh stop            # 停止并移除容器
+./deploy.sh clean-cache     # 手动执行缓存脏数据清理
 ```
+
+支持非交互一键静默部署（适合脚本/CI）：
+
+```bash
+ADMIN_PASSWORD=your-strong-pass MAX_OLD_SPACE_SIZE=8192 DOCKER_NETWORK=web-common ./deploy.sh --yes
+```
+
+> 也可以直接用 Node.js 本地运行（需 Node >= 18）：`cp config.example.json config.json && npm install && npm start`。
 
 ### 3. 本地测试验证
 
@@ -94,7 +82,7 @@ server {
     ssl_certificate_key /path/to/privkey.pem;
 
     location / {
-        proxy_pass http://translation-proxy:8080;
+        proxy_pass http://Multilingual-Translation-Proxy:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Real-IP $remote_addr;
@@ -181,7 +169,7 @@ server {
     ssl_certificate_key /path/to/privkey.pem;
 
     location / {
-        proxy_pass http://translation-proxy:4000;
+        proxy_pass http://Multilingual-Translation-Proxy:4000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Real-IP $remote_addr;

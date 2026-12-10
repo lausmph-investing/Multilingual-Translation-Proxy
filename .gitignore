@@ -1,6 +1,7 @@
 # Local configuration with private domains and API keys
 config.json
 translation_corrections.json
+docker-compose.network.yml
 .env
 .env.*
 
