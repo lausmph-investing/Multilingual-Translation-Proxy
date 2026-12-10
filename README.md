@@ -62,6 +62,31 @@ ADMIN_PASSWORD=your-strong-pass MAX_OLD_SPACE_SIZE=8192 DOCKER_NETWORK=web-commo
 
 > **Run directly with Node.js (>= 18)**: `cp config.example.json config.json && npm install && npm start`
 
+### Portainer One-Paste Stack (Zero SSH / Auto-Init)
+
+Prefer deploying directly from Portainer Web Editor without SSHing in to create `config.json` first? Set `DATA_DIR=/app/data` with a single directory or named volume—`config.json`, `translation_corrections.json`, and `cache/` are initialized automatically on first boot:
+
+```yaml
+services:
+  multilingual-translation-proxy:
+    image: ghcr.io/lausmph-investing/multilingual-translation-proxy:latest
+    container_name: Multilingual-Translation-Proxy
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - mtp_data:/app/data
+    environment:
+      - NODE_ENV=production
+      - DATA_DIR=/app/data
+      - ADMIN_PASSWORD=change-me-strong-password
+      - NODE_OPTIONS=--max-old-space-size=4096
+    restart: always
+
+volumes:
+  mtp_data:
+```
+
 ### 3. Local Verification
 
 ```bash
@@ -142,7 +167,8 @@ server {
 
 Environment variables take precedence over `config.json`:
 
-- `CONFIG_PATH`: Path to `config.json` (default `./config.json`)
+- `DATA_DIR`: Single persistent data directory (e.g. `/app/data`); automatically initializes `config.json`, `translation_corrections.json`, and `cache/` on first start
+- `CONFIG_PATH`: Path to `config.json` (default `$DATA_DIR/config.json` or `./config.json`)
 - `PORT`: Proxy listening port (default `8080`)
 - `DEBUG`: `true` / `1` to enable verbose logging (including static assets & redirects)
 - `TRANSLATION_API_URL`, `TRANSLATION_API_KEY` (or `TRANSLATION_API_TOKEN`), `TRANSLATION_MODEL`

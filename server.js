@@ -426,15 +426,63 @@ function compileConfigFromRaw(raw, configPath) {
     };
 }
 
+function ensureDataDirInitialized(dataDir, configPath) {
+    fsSync.mkdirSync(path.dirname(configPath), { recursive: true });
+    fsSync.mkdirSync(path.join(dataDir, 'cache'), { recursive: true });
+    fsSync.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
+
+    if (!fsSync.existsSync(configPath)) {
+        const examplePath = path.join(__dirname, 'config.example.json');
+        if (fsSync.existsSync(examplePath)) {
+            fsSync.copyFileSync(examplePath, configPath);
+        } else {
+            fsSync.writeFileSync(configPath, JSON.stringify({
+                server: { port: 8080, debug: false },
+                admin: { enabled: true, port: 4000, host: '0.0.0.0', password: '' },
+                translation: { apiUrl: '', apiKey: '', model: '' },
+                cache: { dir: './cache', correctionsFile: './translation_corrections.json' },
+                sites: []
+            }, null, 2) + '\n', 'utf-8');
+        }
+        console.log(`${FG_GREEN}[SYS] Initialized default config file: ${configPath}${RESET}`);
+    }
+
+    const corrPath = path.join(path.dirname(configPath), 'translation_corrections.json');
+    if (!fsSync.existsSync(corrPath)) {
+        const corrExample = path.join(__dirname, 'translation_corrections.example.json');
+        if (fsSync.existsSync(corrExample)) {
+            fsSync.copyFileSync(corrExample, corrPath);
+        } else {
+            fsSync.writeFileSync(corrPath, '{}\n', 'utf-8');
+        }
+        console.log(`${FG_GREEN}[SYS] Initialized default glossary file: ${corrPath}${RESET}`);
+    }
+}
+
 function loadInitialConfig() {
+    const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : null;
     const configPath = process.env.CONFIG_PATH
         ? path.resolve(process.env.CONFIG_PATH)
-        : path.join(__dirname, 'config.json');
+        : (dataDir ? path.join(dataDir, 'config.json') : path.join(__dirname, 'config.json'));
+
+    if (dataDir) {
+        try {
+            ensureDataDirInitialized(dataDir, configPath);
+        } catch (e) {
+            console.error(`${FG_RED}${BRIGHT}[FATAL] Failed to initialize DATA_DIR (${dataDir}): ${e.message}${RESET}`);
+            process.exit(1);
+        }
+    }
 
     if (!fsSync.existsSync(configPath)) {
         console.error(`${FG_RED}${BRIGHT}[FATAL] Config file not found: ${configPath}${RESET}`);
-        console.error(`${FG_YELLOW}Copy config.example.json to config.json and configure your sites and translation server.${RESET}`);
-        console.error(`${FG_YELLOW}When using Docker, ensure config.json is mounted to /app/config.json (or set CONFIG_PATH).${RESET}`);
+        console.error(`${FG_YELLOW}Copy config.example.json to config.json, or set DATA_DIR=/app/data with a directory/volume mount to auto-initialize.${RESET}`);
+        process.exit(1);
+    }
+
+    if (fsSync.statSync(configPath).isDirectory()) {
+        console.error(`${FG_RED}${BRIGHT}[FATAL] Config path is a directory, not a file: ${configPath}${RESET}`);
+        console.error(`${FG_YELLOW}Docker creates a directory when mounting a missing single file. Either create config.json on the host first, or mount a folder/volume to /app/data and set DATA_DIR=/app/data.${RESET}`);
         process.exit(1);
     }
 

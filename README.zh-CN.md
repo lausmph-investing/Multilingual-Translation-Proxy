@@ -62,6 +62,31 @@ ADMIN_PASSWORD=your-strong-pass MAX_OLD_SPACE_SIZE=8192 DOCKER_NETWORK=web-commo
 
 > 也可以直接用 Node.js 本地运行（需 Node >= 18）：`cp config.example.json config.json && npm install && npm start`。
 
+### Portainer 一键粘贴 Stack（无需提前 SSH 建文件）
+
+如果你直接通过 Portainer Web Editor 部署，无需挂载单文件（避免 `EISDIR` 目录报错），只需挂载一个目录或命名卷并设置 `DATA_DIR=/app/data`，首次启动会自动初始化 `config.json`、`translation_corrections.json` 和 `cache/`：
+
+```yaml
+services:
+  multilingual-translation-proxy:
+    image: ghcr.io/lausmph-investing/multilingual-translation-proxy:latest
+    container_name: Multilingual-Translation-Proxy
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - mtp_data:/app/data
+    environment:
+      - NODE_ENV=production
+      - DATA_DIR=/app/data
+      - ADMIN_PASSWORD=change-me-strong-password
+      - NODE_OPTIONS=--max-old-space-size=4096
+    restart: always
+
+volumes:
+  mtp_data:
+```
+
 ### 3. 本地测试验证
 
 ```bash
@@ -142,7 +167,8 @@ server {
 
 以下环境变量优先于 `config.json`，适合在 CI / Portainer / Kubernetes 中安全注入密钥：
 
-- `CONFIG_PATH`：指定配置文件路径（默认 `./config.json`）
+- `DATA_DIR`：单目录持久化路径（如 `/app/data`），首次启动自动初始化 `config.json`、`translation_corrections.json` 与 `cache/`
+- `CONFIG_PATH`：指定配置文件路径（默认 `$DATA_DIR/config.json` 或 `./config.json`）
 - `PORT`：覆盖翻译代理监听端口（默认 `8080`）
 - `DEBUG`：`true` / `1` 开启详细调试日志
 - `TRANSLATION_API_URL`：覆盖 `translation.apiUrl`

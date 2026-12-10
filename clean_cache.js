@@ -16,11 +16,12 @@ function resolveCacheDir() {
         return path.resolve(process.env.CACHE_DIR);
     }
 
+    const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : null;
     const configPath = process.env.CONFIG_PATH
         ? path.resolve(process.env.CONFIG_PATH)
-        : path.join(__dirname, 'config.json');
+        : (dataDir ? path.join(dataDir, 'config.json') : path.join(__dirname, 'config.json'));
 
-    if (fsSync.existsSync(configPath)) {
+    if (fsSync.existsSync(configPath) && fsSync.statSync(configPath).isFile()) {
         try {
             const raw = JSON.parse(fsSync.readFileSync(configPath, 'utf-8'));
             if (raw.cache && raw.cache.dir) {
@@ -30,8 +31,12 @@ function resolveCacheDir() {
                     : path.resolve(configDir, raw.cache.dir);
             }
         } catch (e) {
-            logWarn(`Failed to read ${configPath}, falling back to ./cache: ${e.message}`);
+            logWarn(`Failed to read ${configPath}, falling back to default cache dir: ${e.message}`);
         }
+    }
+
+    if (dataDir) {
+        return path.join(dataDir, 'cache');
     }
 
     return path.join(__dirname, 'cache');
