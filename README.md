@@ -35,7 +35,7 @@ cd Multilingual-Translation-Proxy
 - 检查 Docker / Docker Compose 环境
 - 初始化 `config.json`、`translation_corrections.json`、`cache/`、`logs/`（**绝不覆盖已有配置和缓存**）
 - 交互式引导配置容器名（默认 `Multilingual-Translation-Proxy`）、端口（默认代理 `8080` / 后台 `4000`）、内存上限、外部 Docker 网络（如 `web-common`）与后台登录密码（回车自动生成强密码）
-- 构建并启动容器，自动轮询 `/_proxy_health` 直到缓存加载完成并就绪
+- 构建或拉取 GHCR 预构建多架构镜像（`ghcr.io/lausmph-investing/multilingual-translation-proxy:latest`，拉取失败自动回退本地构建）并启动容器，自动轮询 `/_proxy_health` 直到缓存加载完成并就绪
 
 默认模板中**不包含任何预设网站或预设翻译模型**。启动后直接打开管理后台 `http://127.0.0.1:4000` 登录，即可在界面里添加站点和翻译模型并热生效。
 
@@ -44,8 +44,8 @@ cd Multilingual-Translation-Proxy
 ```bash
 ./deploy.sh status          # 查看容器状态、内存占用与健康检查
 ./deploy.sh logs            # 实时跟踪容器日志（可传行数如 ./deploy.sh logs 200）
-./deploy.sh update          # git pull 最新代码并重建重启容器
-./deploy.sh update --pull   # 直接拉取 GitHub (GHCR) 预构建镜像更新
+./deploy.sh update          # 拉取最新 GHCR 预构建镜像（并同步 git 代码）重启容器
+./deploy.sh update --build  # 强制从本地 Dockerfile 重新构建并重启容器
 ./deploy.sh reconfigure     # 重新交互配置端口、内存或外部 Docker 网络
 ./deploy.sh restart         # 重启容器并等待缓存加载就绪
 ./deploy.sh stop            # 停止并移除容器

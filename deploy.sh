@@ -33,7 +33,7 @@ DEFAULT_HEALTH_TIMEOUT="120"
 
 NON_INTERACTIVE=0
 RECONFIGURE=0
-USE_PULL=0
+USE_PULL=1
 USE_BUILD=0
 GENERATED_PASSWORD=""
 
@@ -60,8 +60,8 @@ Commands:
 
 Options:
   -y, --yes         Non-interactive mode (accept defaults / env vars)
-  --pull            Pull prebuilt image from GHCR instead of building locally
-  --build           Force local Docker image build from Dockerfile (default)
+  --pull            Pull prebuilt image from GHCR (default, falls back to local build on error)
+  --build           Force local Docker image build from Dockerfile
 
 Environment overrides (useful with --yes):
   CONTAINER_NAME, PROXY_PORT, ADMIN_PORT, PROXY_BIND, ADMIN_BIND,
@@ -345,13 +345,17 @@ cmd_up() {
   sync_network_override
 
   title "启动容器 ${CONTAINER_NAME}"
-  if [ "$USE_PULL" -eq 1 ]; then
-    info "正在从镜像仓库拉取 ${IMAGE_NAME} ..."
-    run_compose pull
-    run_compose up -d --no-build --remove-orphans
-  else
-    info "正在构建并启动容器 ${CONTAINER_NAME} ..."
+  if [ "$USE_BUILD" -eq 1 ]; then
+    info "正在从本地 Dockerfile 构建并启动容器 ${CONTAINER_NAME} ..."
     run_compose up -d --build --remove-orphans
+  else
+    info "正在从 GHCR 拉取预构建镜像 ${IMAGE_NAME} ..."
+    if run_compose pull; then
+      run_compose up -d --no-build --remove-orphans
+    else
+      warn "拉取远程镜像失败，自动回退为本地 Dockerfile 构建..."
+      run_compose up -d --build --remove-orphans
+    fi
   fi
 
   wait_for_health
