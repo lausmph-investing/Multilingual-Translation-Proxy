@@ -1,0 +1,181 @@
+/* Multilingual Translation Proxy - Language Switcher */
+.mtp-switcher {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    position: relative;
+    display: inline-block;
+    z-index: 9990;
+    box-sizing: border-box;
+}
+.mtp-switcher *, .mtp-switcher *::before, .mtp-switcher *::after {
+    box-sizing: border-box;
+}
+.mtp-flag {
+    display: inline-block;
+    vertical-align: middle;
+    border-radius: 2px;
+    object-fit: contain;
+    flex-shrink: 0;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* Dropdown Style */
+.mtp-dropdown-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    background: #ffffff;
+    color: #1f2937;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: background-color 0.15s, border-color 0.15s;
+}
+.mtp-dropdown-btn:hover {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+.mtp-caret {
+    display: inline-block;
+    width: 0;
+    height: 0;
+    margin-left: 2px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #6b7280;
+    transition: transform 0.15s;
+}
+.mtp-switcher.mtp-open .mtp-caret {
+    transform: rotate(180deg);
+}
+.mtp-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 190px;
+    max-height: 320px;
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 6px;
+    margin: 0;
+    list-style: none;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14);
+    z-index: 9999;
+}
+.mtp-switcher.mtp-open .mtp-dropdown-menu {
+    display: block;
+}
+.mtp-dropdown-menu li {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.mtp-dropdown-menu a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    color: #1f2937;
+    text-decoration: none;
+    border-radius: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+    transition: background-color 0.12s;
+}
+.mtp-dropdown-menu a:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+.mtp-dropdown-menu a.mtp-active {
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+
+/* Inline Flags / Flags + Names */
+.mtp-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.mtp-list li {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.mtp-list a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+    color: #1f2937;
+    text-decoration: none;
+    font-size: 13px;
+    line-height: 1.2;
+    transition: border-color 0.15s, background-color 0.15s, transform 0.1s;
+}
+.mtp-style-flags .mtp-list a {
+    padding: 4px;
+    border-color: transparent;
+    background: transparent;
+}
+.mtp-list a:hover {
+    border-color: #93c5fd;
+    background: #f8fafc;
+}
+.mtp-list a.mtp-active {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+.mtp-style-flags .mtp-list a.mtp-active {
+    box-shadow: 0 0 0 2px #2563eb;
+}
+
+/* Floating Widget */
+.mtp-floating {
+    position: fixed;
+    z-index: 99999;
+}
+.mtp-pos-bottom-right { right: 18px; bottom: 18px; }
+.mtp-pos-bottom-left  { left: 18px;  bottom: 18px; }
+.mtp-pos-top-right    { right: 18px; top: 18px; }
+.mtp-pos-top-left     { left: 18px;  top: 18px; }
+
+.mtp-pos-bottom-right .mtp-dropdown-menu,
+.mtp-pos-bottom-left .mtp-dropdown-menu {
+    top: auto;
+    bottom: calc(100% + 6px);
+}
+.mtp-pos-bottom-right .mtp-dropdown-menu,
+.mtp-pos-top-right .mtp-dropdown-menu {
+    left: auto;
+    right: 0;
+}
+
+.mtp-code-tag {
+    font-size: 11px;
+    color: #6b7280;
+    margin-left: auto;
+    padding-left: 6px;
+    text-transform: uppercase;
+}

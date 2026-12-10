@@ -1,0 +1,29 @@
+{
+  "name": "multilingual-translation-proxy",
+  "version": "1.0.0",
+  "description": "Open-source LLM-powered reverse proxy that turns any website into a multi-language, SEO-friendly website via a simple config file.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node clean_cache.js && node server.js",
+    "serve": "node server.js",
+    "clean-cache": "node clean_cache.js"
+  },
+  "keywords": [
+    "translation",
+    "i18n",
+    "multilingual",
+    "reverse-proxy",
+    "seo",
+    "vllm",
+    "llm",
+    "openai"
+  ],
+  "dependencies": {
+    "axios": "^1.7.0",
+    "cheerio": "^1.0.0",
+    "express": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

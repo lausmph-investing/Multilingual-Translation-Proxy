@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<install type="module" version="1.5.0" method="upgrade">
+    <name>Multilingual Translation Proxy Switcher</name>
+    <author>Multilingual Translation Proxy</author>
+    <creationDate>2026-12</creationDate>
+    <copyright>Copyright (C) 2026 Multilingual Translation Proxy. MIT License.</copyright>
+    <license>MIT</license>
+    <version>1.0.0</version>
+    <description>Subdomain language switcher module with bundled flag icons for Multilingual Translation Proxy (Joomla 1.5 compatible).</description>
+    <files>
+        <filename module="mod_mtp_language_switcher">mod_mtp_language_switcher.php</filename>
+        <filename>helper.php</filename>
+        <filename>index.html</filename>
+        <folder>tmpl</folder>
+        <folder>assets</folder>
+    </files>
+    <params>
+        <param name="base_domain" type="text" default="" label="Base Domain" description="Leave blank to auto-detect (e.g. example.com)." />
+        <param name="primary_host" type="text" default="" label="Primary Host" description="Source language host (e.g. www.example.com)." />
+        <param name="protocol" type="list" default="https" label="Public Protocol">
+            <option value="https">https</option>
+            <option value="http">http</option>
+            <option value="auto">auto</option>
+        </param>
+        <param name="source_lang" type="list" default="en" label="Source Language">
+            <option value="en">en - English</option>
+            <option value="zh">zh - 简体中文</option>
+            <option value="zt">zt - 繁體中文</option>
+            <option value="zh-cn">zh-cn - 简体中文(CN)</option>
+            <option value="zh-tw">zh-tw - 繁體中文(TW)</option>
+            <option value="ja">ja - 日本語</option>
+            <option value="ko">ko - 한국어</option>
+            <option value="th">th - ไทย</option>
+            <option value="vi">vi - Tiếng Việt</option>
+            <option value="id">id - Bahasa Indonesia</option>
+            <option value="es">es - Español</option>
+            <option value="fr">fr - Français</option>
+            <option value="de">de - Deutsch</option>
+            <option value="it">it - Italiano</option>
+            <option value="pt">pt - Português</option>
+            <option value="ru">ru - Русский</option>
+            <option value="tr">tr - Türkçe</option>
+            <option value="pl">pl - Polski</option>
+            <option value="nl">nl - Nederlands</option>
+            <option value="sv">sv - Svenska</option>
+            <option value="da">da - Dansk</option>
+            <option value="fi">fi - Suomi</option>
+            <option value="cs">cs - čeština</option>
+            <option value="ar">ar - العربية</option>
+            <option value="iw">iw - עִבְרִית</option>
+            <option value="hi">hi - हिन्दी</option>
+        </param>
+        <param name="enabled_languages" type="text" default="" label="Enabled Languages" description="Comma-separated language codes (leave blank for all 26)." />
+        <param name="subdomain_aliases" type="text" default="" label="Subdomain Aliases" description="Optional alias mapping, e.g. cn=zh, tw=zt, jp=ja." />
+        <param name="display_style" type="list" default="dropdown" label="Display Style">
+            <option value="dropdown">Dropdown</option>
+            <option value="flags">Flags Only</option>
+            <option value="flags_names">Flags + Names</option>
+            <option value="floating">Floating Corner</option>
+        </param>
+        <param name="floating_position" type="list" default="bottom-right" label="Floating Position">
+            <option value="bottom-right">Bottom Right</option>
+            <option value="bottom-left">Bottom Left</option>
+            <option value="top-right">Top Right</option>
+            <option value="top-left">Top Left</option>
+        </param>
+        <param name="icon_size" type="list" default="24" label="Flag Icon Size">
+            <option value="16">16px</option>
+            <option value="24">24px</option>
+            <option value="32">32px</option>
+        </param>
+        <param name="show_code" type="radio" default="0" label="Show Language Code">
+            <option value="0">No</option>
+            <option value="1">Yes</option>
+        </param>
+        <param name="moduleclass_sfx" type="text" default="" label="Module Class Suffix" />
+    </params>
+</install>

@@ -1,0 +1,69 @@
+{
+  "server": {
+    "port": 8080,
+    "debug": false,
+    "healthCheckPath": "/_proxy_health",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "sourceTimeoutMs": 15000,
+    "rejectUnauthorized": true,
+    "maxBodySize": "20mb"
+  },
+  "admin": {
+    "enabled": true,
+    "port": 4000,
+    "host": "0.0.0.0",
+    "password": "",
+    "sessionTtlMs": 86400000,
+    "maxLogLines": 500
+  },
+  "translation": {
+    "apiUrl": "",
+    "apiKey": "",
+    "model": "",
+    "timeoutMs": 90000,
+    "concurrency": 12,
+    "maxCharChunk": 1000,
+    "maxItemsChunk": 1,
+    "contextWindow": 4096,
+    "temperature": 0,
+    "systemPrompt": "",
+    "promptTemplate": "Translate the following segment into {{targetLanguage}}, without additional explanation.\n\n{{text}}",
+    "extraHeaders": {}
+  },
+  "cache": {
+    "dir": "./cache",
+    "correctionsFile": "./translation_corrections.json",
+    "cleanupThreshold": 600000,
+    "maxPhraseLength": 3000,
+    "saveIntervalMs": 3600000
+  },
+  "sites": [],
+  "languages": {
+    "en":    { "lt_code": "en", "hreflang": "en",      "name": "English" },
+    "zh":    { "lt_code": "zh", "hreflang": "zh-Hans", "name": "简体中文" },
+    "zt":    { "lt_code": "zt", "hreflang": "zh-Hant", "name": "繁體中文" },
+    "zh-cn": { "lt_code": "zh", "hreflang": "zh-CN",   "name": "简体中文(CN)" },
+    "zh-tw": { "lt_code": "zt", "hreflang": "zh-TW",   "name": "繁體中文(TW)" },
+    "ja":    { "lt_code": "ja", "hreflang": "ja",      "name": "日本語" },
+    "ko":    { "lt_code": "ko", "hreflang": "ko",      "name": "한국어" },
+    "th":    { "lt_code": "th", "hreflang": "th",      "name": "ไทย" },
+    "vi":    { "lt_code": "vi", "hreflang": "vi",      "name": "Tiếng Việt" },
+    "id":    { "lt_code": "id", "hreflang": "id",      "name": "Bahasa Indonesia" },
+    "es":    { "lt_code": "es", "hreflang": "es",      "name": "Español" },
+    "fr":    { "lt_code": "fr", "hreflang": "fr",      "name": "Français" },
+    "de":    { "lt_code": "de", "hreflang": "de",      "name": "Deutsch" },
+    "it":    { "lt_code": "it", "hreflang": "it",      "name": "Italiano" },
+    "pt":    { "lt_code": "pt", "hreflang": "pt",      "name": "Português" },
+    "ru":    { "lt_code": "ru", "hreflang": "ru",      "name": "Русский" },
+    "tr":    { "lt_code": "tr", "hreflang": "tr",      "name": "Türkçe" },
+    "pl":    { "lt_code": "pl", "hreflang": "pl",      "name": "Polski" },
+    "nl":    { "lt_code": "nl", "hreflang": "nl",      "name": "Nederlands" },
+    "sv":    { "lt_code": "sv", "hreflang": "sv",      "name": "Svenska" },
+    "da":    { "lt_code": "da", "hreflang": "da",      "name": "Dansk" },
+    "fi":    { "lt_code": "fi", "hreflang": "fi",      "name": "Suomi" },
+    "cs":    { "lt_code": "cs", "hreflang": "cs",      "name": "čeština" },
+    "ar":    { "lt_code": "ar", "hreflang": "ar",      "name": "العربية", "dir": "rtl" },
+    "iw":    { "lt_code": "iw", "hreflang": "he",      "name": "עִבְרִית", "dir": "rtl" },
+    "hi":    { "lt_code": "hi", "hreflang": "hi",      "name": "हिन्दी或हिंदी" }
+  }
+}
