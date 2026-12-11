@@ -21,6 +21,7 @@ const FG_YELLOW = '\x1b[33m';
 const FG_CYAN = '\x1b[36m';
 
 let DEBUG_MODE = process.env.NODE_ENV !== 'production';
+let ACCESS_LOG_STDOUT = true;
 let MAX_LOG_LINES = 500;
 let logSeq = 0;
 const logBuffer = [];
@@ -75,6 +76,10 @@ const logMessage = (level, tag, message, colorCode, forceEmit = false) => {
     if (!shouldEmit) return;
 
     const entry = pushLogEntry(level, tag, message);
+
+    if (tag === 'PROXY' && level === 'INFO' && !ACCESS_LOG_STDOUT && !DEBUG_MODE) {
+        return;
+    }
 
     const timeDisplay = `${entry.time}`;
     const tagDisplay = `${FG_CYAN}${BRIGHT}[${tag}]${RESET}`;
@@ -366,6 +371,11 @@ function compileConfigFromRaw(raw, configPath) {
         ? envDebug
         : (rawServer.debug !== undefined ? Boolean(rawServer.debug) : process.env.NODE_ENV !== 'production');
 
+    const envAccessLog = parseBoolEnv(process.env.ACCESS_LOG);
+    const accessLog = envAccessLog !== undefined
+        ? envAccessLog
+        : (rawServer.accessLog !== undefined ? Boolean(rawServer.accessLog) : true);
+
     const port = Number(process.env.PORT || rawServer.port || 8080);
 
     const envAdminEnabled = parseBoolEnv(process.env.ADMIN_ENABLED);
@@ -383,6 +393,7 @@ function compileConfigFromRaw(raw, configPath) {
         server: {
             port,
             debug,
+            accessLog,
             healthCheckPath: rawServer.healthCheckPath === false ? null : (rawServer.healthCheckPath || '/_proxy_health'),
             userAgent: rawServer.userAgent || DEFAULT_USER_AGENT,
             sourceTimeoutMs: Number(rawServer.sourceTimeoutMs || 15000),
@@ -507,6 +518,7 @@ const initialLoaded = loadInitialConfig();
 let RAW_CONFIG = initialLoaded.raw;
 let CONFIG = initialLoaded.compiled;
 DEBUG_MODE = CONFIG.server.debug;
+ACCESS_LOG_STDOUT = CONFIG.server.accessLog;
 MAX_LOG_LINES = CONFIG.admin.maxLogLines;
 
 // -----------------------------------------------------------
@@ -528,6 +540,7 @@ async function saveAndReloadConfig(nextRaw) {
     RAW_CONFIG = nextRaw;
     CONFIG = nextCompiled;
     DEBUG_MODE = CONFIG.server.debug;
+    ACCESS_LOG_STDOUT = CONFIG.server.accessLog;
     MAX_LOG_LINES = CONFIG.admin.maxLogLines;
 
     if (prevRejectUnauth !== CONFIG.server.rejectUnauthorized) {

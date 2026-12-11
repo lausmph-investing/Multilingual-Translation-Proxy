@@ -171,6 +171,7 @@ server {
 - `CONFIG_PATH`：指定配置文件路径（默认 `$DATA_DIR/config.json` 或 `./config.json`）
 - `PORT`：覆盖翻译代理监听端口（默认 `8080`）
 - `DEBUG`：`true` / `1` 开启详细调试日志
+- `ACCESS_LOG`：`false` / `0` 关闭容器 stdout 中的普通 `[PROXY] INFO` 访问日志以降低高流量磁盘 I/O（后台「实时日志」依然完整可见）
 - `TRANSLATION_API_URL`：覆盖 `translation.apiUrl`
 - `TRANSLATION_API_KEY`（或 `TRANSLATION_API_TOKEN`）：覆盖 `translation.apiKey`
 - `TRANSLATION_MODEL`：覆盖 `translation.model`

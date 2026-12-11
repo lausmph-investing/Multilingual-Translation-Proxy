@@ -171,6 +171,7 @@ Environment variables take precedence over `config.json`:
 - `CONFIG_PATH`: Path to `config.json` (default `$DATA_DIR/config.json` or `./config.json`)
 - `PORT`: Proxy listening port (default `8080`)
 - `DEBUG`: `true` / `1` to enable verbose logging (including static assets & redirects)
+- `ACCESS_LOG`: `false` / `0` to suppress normal `[PROXY] INFO` lines in container stdout while keeping them visible in Admin Live Logs (reduces disk I/O under high traffic)
 - `TRANSLATION_API_URL`, `TRANSLATION_API_KEY` (or `TRANSLATION_API_TOKEN`), `TRANSLATION_MODEL`
 - `CACHE_DIR`, `CORRECTIONS_FILE`
 - `ADMIN_ENABLED` (`true` / `false`), `ADMIN_PORT` (default `4000`), `ADMIN_HOST` (default `0.0.0.0`), `ADMIN_PASSWORD`

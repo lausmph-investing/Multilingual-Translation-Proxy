@@ -215,7 +215,7 @@ Runs on its own port (`4000`) with automatic **English / 简体中文** UI switc
 - **Security**: Disabled when `admin.password` is empty; `crypto.timingSafeEqual` password check; IP rate limiting (10 failed attempts / 15 min); `HttpOnly; SameSite=Lax` session cookie; masked API keys.
 - **Modules**:
   1. **Dashboard**: Uptime, request counts, cache hit rate, memory usage, per-language cache breakdown, quick actions (Save Cache, Reload Glossary, Toggle Debug Logs).
-  2. **Live Logs**: Real-time SSE terminal (`/api/logs/stream`) with 500-line history, level/keyword filters, pause/resume, and auto-scroll. When `debug: false`, both container logs and live logs only record **HTML translation requests** plus `SYS`/`ADMIN`/`CACHE`/`API`/`WARN`/`ERROR` (no static asset spam).
+  2. **Live Logs**: Real-time SSE terminal (`/api/logs/stream`) with 500-line history, level/keyword filters, pause/resume, and auto-scroll. When `debug: false`, both container logs and live logs only record **HTML translation requests** plus `SYS`/`ADMIN`/`CACHE`/`API`/`WARN`/`ERROR` (no static asset spam). Setting `ACCESS_LOG=false` (or `server.accessLog: false`) further silences normal `[PROXY] INFO` lines in container stdout while keeping them live in the Admin Panel.
   3. **Sites**: Visual site editor with flag-icon language checkboxes and subdomain aliases; saves and hot-reloads immediately.
   4. **Translation Server**: Live backend config editor + one-click translation test with latency reporting.
   5. **Glossary Corrections**: Table and raw JSON editor for `translation_corrections.json` (hot-reloads immediately).
