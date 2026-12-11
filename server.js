@@ -1268,9 +1268,13 @@ app.all(/.*/, async (req, res) => {
                             const targets = nodeGroups[i];
                             const original = queue[i];
 
-                            const isDirty = (original.length < 3 && t.length > 8) ||
+                            const hasCjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(original);
+                            const isExtremeExpansion = hasCjk
+                                ? (original.length <= 2 && t.length > 50)
+                                : (original.length < 3 && t.length > 12);
+                            const isDirty = isExtremeExpansion ||
                                             t.includes('[object Object]') ||
-                                            t.includes('undefined') ||
+                                            (t.trim() === 'undefined' && original.trim().toLowerCase() !== 'undefined') ||
                                             (original === ',' && t !== ',') ||
                                             (original === ')' && t !== ')');
 

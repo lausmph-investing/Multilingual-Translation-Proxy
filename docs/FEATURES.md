@@ -93,8 +93,8 @@ Without any manual markup, the proxy automatically skips segments that should no
 ### 1.6 Dirty Translation Guard
 
 Malformed LLM outputs are rejected before touching the page or cache:
-- Outputs containing `[object Object]` or `undefined`
-- Extreme expansion on tiny inputs (`original.length < 3` and `translated.length > 8`)
+- Outputs containing `[object Object]` or bare `undefined`
+- Extreme expansion on tiny inputs (non-CJK: `original.length < 3` and `translated.length > 12`; CJK: `original.length <= 2` and `translated.length > 50`)
 - Altered single punctuation characters (`,` / `)`)
 
 ---
