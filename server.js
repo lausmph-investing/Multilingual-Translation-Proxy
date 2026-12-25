@@ -366,6 +366,53 @@ function compileConfigFromRaw(raw, configPath) {
         }
     }
 
+    const rawEndpoints = Array.isArray(rawTranslation.endpoints) ? rawTranslation.endpoints : [];
+    const compiledExtraEndpoints = [];
+    for (let i = 0; i < rawEndpoints.length; i++) {
+        const ep = rawEndpoints[i];
+        if (!ep || typeof ep !== 'object') continue;
+        const epUrl = String(ep.apiUrl || '').trim();
+        if (!epUrl) continue;
+        try {
+            new URL(epUrl);
+        } catch (e) {
+            throw new Error(`Invalid translation endpoint[${i}] apiUrl: ${epUrl}`);
+        }
+        const epKey = String(ep.apiKey || '').trim();
+        const epModel = String(ep.model || '').trim();
+        compiledExtraEndpoints.push({
+            apiUrl: epUrl,
+            apiKey: epKey || apiKey,
+            ownApiKey: epKey,
+            model: epModel || model,
+            ownModel: epModel,
+            enabled: ep.enabled !== false,
+            inFlight: 0,
+            cooldownUntil: 0,
+            totalCalls: 0,
+            totalErrors: 0
+        });
+    }
+
+    const activeEndpoints = [];
+    if (apiUrl && model) {
+        activeEndpoints.push({
+            apiUrl,
+            apiKey,
+            model,
+            enabled: true,
+            inFlight: 0,
+            cooldownUntil: 0,
+            totalCalls: 0,
+            totalErrors: 0
+        });
+    }
+    for (const ep of compiledExtraEndpoints) {
+        if (ep.enabled && ep.apiUrl && ep.model) {
+            activeEndpoints.push(ep);
+        }
+    }
+
     const envDebug = parseBoolEnv(process.env.DEBUG);
     const debug = envDebug !== undefined
         ? envDebug
@@ -412,6 +459,8 @@ function compileConfigFromRaw(raw, configPath) {
             apiUrl,
             apiKey,
             model,
+            endpoints: activeEndpoints,
+            extraEndpoints: compiledExtraEndpoints,
             isHttps: apiUrl.startsWith('https://'),
             timeoutMs: Number(rawTranslation.timeoutMs || 90000),
             concurrency: Math.max(1, Number(rawTranslation.concurrency || 12)),
@@ -728,11 +777,32 @@ function buildPrompt(text, targetName, sourceLangName, promptTemplate = CONFIG.t
         .replace(/\{\{text\}\}/g, text);
 }
 
-async function callTranslationApi(textToTranslate, targetName, sourceLangName, overrideCfg = null) {
-    const cfg = overrideCfg || CONFIG.translation;
-    if (!cfg.apiUrl || !cfg.model) {
-        throw new Error('Translation apiUrl or model is not configured yet');
+let endpointRoundRobinCursor = 0;
+const ENDPOINT_COOLDOWN_MS = 30000;
+
+function pickEndpointOrder(endpoints) {
+    const now = Date.now();
+    const n = endpoints.length;
+    const startIdx = endpointRoundRobinCursor % n;
+    endpointRoundRobinCursor = (endpointRoundRobinCursor + 1) % n;
+
+    const healthy = [];
+    const cooling = [];
+    for (let i = 0; i < n; i++) {
+        const idx = (startIdx + i) % n;
+        const ep = endpoints[idx];
+        if ((ep.cooldownUntil || 0) <= now) {
+            healthy.push({ ep, order: i });
+        } else {
+            cooling.push(ep);
+        }
     }
+    healthy.sort((a, b) => (a.ep.inFlight - b.ep.inFlight) || (a.order - b.order));
+    cooling.sort((a, b) => (a.cooldownUntil || 0) - (b.cooldownUntil || 0));
+    return [...healthy.map(x => x.ep), ...cooling];
+}
+
+async function callSingleTranslationEndpoint(ep, textToTranslate, targetName, sourceLangName, cfg) {
     const prompt = buildPrompt(textToTranslate, targetName, sourceLangName, cfg.promptTemplate);
 
     const estimatedInputTokens = Math.ceil(prompt.length / 2) + 50;
@@ -743,8 +813,8 @@ async function callTranslationApi(textToTranslate, targetName, sourceLangName, o
         'Content-Type': 'application/json',
         ...(cfg.extraHeaders && typeof cfg.extraHeaders === 'object' ? cfg.extraHeaders : {})
     };
-    if (cfg.apiKey) {
-        headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+    if (ep.apiKey) {
+        headers['Authorization'] = `Bearer ${ep.apiKey}`;
     }
 
     const axiosConfig = {
@@ -752,7 +822,7 @@ async function callTranslationApi(textToTranslate, targetName, sourceLangName, o
         headers
     };
 
-    if (String(cfg.apiUrl).startsWith('https://')) {
+    if (String(ep.apiUrl).startsWith('https://')) {
         axiosConfig.httpsAgent = translationHttpsAgent;
     } else {
         axiosConfig.httpAgent = translationHttpAgent;
@@ -764,8 +834,8 @@ async function callTranslationApi(textToTranslate, targetName, sourceLangName, o
     }
     messages.push({ role: 'user', content: prompt });
 
-    const response = await axios.post(cfg.apiUrl, {
-        model: cfg.model,
+    const response = await axios.post(ep.apiUrl, {
+        model: ep.model,
         messages,
         temperature: cfg.temperature !== undefined ? Number(cfg.temperature) : 0,
         max_tokens: dynamicMaxTokens
@@ -776,6 +846,50 @@ async function callTranslationApi(textToTranslate, targetName, sourceLangName, o
         throw new Error('Translation API returned empty content');
     }
     return content.trim();
+}
+
+async function callTranslationApi(textToTranslate, targetName, sourceLangName, overrideCfg = null) {
+    if (overrideCfg) {
+        if (!overrideCfg.apiUrl || !overrideCfg.model) {
+            throw new Error('Translation apiUrl or model is not configured yet');
+        }
+        return callSingleTranslationEndpoint(
+            { apiUrl: overrideCfg.apiUrl, apiKey: overrideCfg.apiKey || '', model: overrideCfg.model },
+            textToTranslate, targetName, sourceLangName, overrideCfg
+        );
+    }
+
+    const cfg = CONFIG.translation;
+    const endpoints = Array.isArray(cfg.endpoints) && cfg.endpoints.length > 0
+        ? cfg.endpoints
+        : (cfg.apiUrl && cfg.model ? [{ apiUrl: cfg.apiUrl, apiKey: cfg.apiKey || '', model: cfg.model, inFlight: 0, cooldownUntil: 0 }] : []);
+
+    if (endpoints.length === 0) {
+        throw new Error('Translation apiUrl or model is not configured yet');
+    }
+
+    const ordered = endpoints.length === 1 ? endpoints : pickEndpointOrder(endpoints);
+    let lastError = null;
+    for (let i = 0; i < ordered.length; i++) {
+        const ep = ordered[i];
+        ep.inFlight = (ep.inFlight || 0) + 1;
+        ep.totalCalls = (ep.totalCalls || 0) + 1;
+        try {
+            const result = await callSingleTranslationEndpoint(ep, textToTranslate, targetName, sourceLangName, cfg);
+            ep.cooldownUntil = 0;
+            return result;
+        } catch (e) {
+            lastError = e;
+            ep.totalErrors = (ep.totalErrors || 0) + 1;
+            if (ordered.length > 1) {
+                ep.cooldownUntil = Date.now() + ENDPOINT_COOLDOWN_MS;
+                logWarn('API', `Endpoint failed (${ep.apiUrl}): ${e.message}${i + 1 < ordered.length ? ' -> failing over to next endpoint' : ''}`);
+            }
+        } finally {
+            ep.inFlight = Math.max(0, (ep.inFlight || 1) - 1);
+        }
+    }
+    throw lastError || new Error('All translation endpoints failed');
 }
 
 async function translateSingleChunk(currentChunk, targetName, sourceLangName, requestTag) {
@@ -1730,7 +1844,14 @@ function createAdminApp() {
                 temperature: CONFIG.translation.temperature,
                 systemPrompt: CONFIG.translation.systemPrompt,
                 promptTemplate: CONFIG.translation.promptTemplate,
-                extraHeaders: rawT.extraHeaders || {}
+                extraHeaders: rawT.extraHeaders || {},
+                endpoints: (Array.isArray(rawT.endpoints) ? rawT.endpoints : []).map(ep => ({
+                    apiUrl: String(ep.apiUrl || '').trim(),
+                    model: String(ep.model || '').trim(),
+                    hasApiKey: Boolean(ep.apiKey),
+                    apiKeyMasked: maskSecret(ep.apiKey || ''),
+                    enabled: ep.enabled !== false
+                }))
             },
             languages: CONFIG.languages,
             envOverrides: {
@@ -1789,13 +1910,46 @@ function createAdminApp() {
                 nextT.apiKey = input.apiKey.trim();
             }
 
+            if (Array.isArray(input.endpoints)) {
+                const prevEndpoints = Array.isArray(prevT.endpoints) ? prevT.endpoints : [];
+                nextT.endpoints = input.endpoints
+                    .map((ep, idx) => {
+                        if (!ep || typeof ep !== 'object') return null;
+                        const epUrl = String(ep.apiUrl || '').trim();
+                        if (!epUrl) return null;
+                        const prevMatch = prevEndpoints[idx] && prevEndpoints[idx].apiUrl === epUrl
+                            ? prevEndpoints[idx]
+                            : prevEndpoints.find(p => p && p.apiUrl === epUrl);
+                        let epKey = prevMatch ? String(prevMatch.apiKey || '') : '';
+                        if (ep.clearApiKey === true) {
+                            epKey = '';
+                        } else if (typeof ep.apiKey === 'string' && ep.apiKey.trim() !== '') {
+                            epKey = ep.apiKey.trim();
+                        }
+                        return {
+                            apiUrl: epUrl,
+                            model: String(ep.model || '').trim(),
+                            apiKey: epKey,
+                            enabled: ep.enabled !== false
+                        };
+                    })
+                    .filter(Boolean);
+            }
+
             nextRaw.translation = nextT;
             await saveAndReloadConfig(nextRaw);
-            logInfo('ADMIN', `Translation settings saved and hot-reloaded (${CONFIG.translation.model} @ ${CONFIG.translation.apiUrl})`);
+            logInfo('ADMIN', `Translation settings saved and hot-reloaded (${CONFIG.translation.endpoints.length} active endpoint(s), primary: ${CONFIG.translation.model} @ ${CONFIG.translation.apiUrl})`);
             return res.json({
                 ok: true,
                 apiKeyMasked: maskSecret(CONFIG.translation.apiKey),
-                hasApiKey: Boolean(CONFIG.translation.apiKey)
+                hasApiKey: Boolean(CONFIG.translation.apiKey),
+                endpoints: (nextT.endpoints || []).map(ep => ({
+                    apiUrl: ep.apiUrl,
+                    model: ep.model,
+                    hasApiKey: Boolean(ep.apiKey),
+                    apiKeyMasked: maskSecret(ep.apiKey || ''),
+                    enabled: ep.enabled !== false
+                }))
             });
         } catch (e) {
             return res.status(400).json({ error: e.message });
@@ -1810,13 +1964,16 @@ function createAdminApp() {
             const targetLang = String(body.targetLang || 'zh').trim().toLowerCase();
             const targetName = CONFIG.languages[targetLang]?.name || targetLang;
 
+            const rawEndpoints = Array.isArray(RAW_CONFIG.translation?.endpoints) ? RAW_CONFIG.translation.endpoints : [];
+            const epIdx = Number.isInteger(body.endpointIndex) ? body.endpointIndex : -1;
+            const savedEpKey = (epIdx >= 0 && rawEndpoints[epIdx] && rawEndpoints[epIdx].apiKey) ? rawEndpoints[epIdx].apiKey : '';
             const testCfg = {
                 ...CONFIG.translation,
                 apiUrl: String(body.apiUrl || CONFIG.translation.apiUrl).trim(),
                 model: String(body.model || CONFIG.translation.model).trim(),
                 apiKey: body.clearApiKey === true
                     ? ''
-                    : (typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : CONFIG.translation.apiKey),
+                    : (typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : (savedEpKey || CONFIG.translation.apiKey)),
                 systemPrompt: body.systemPrompt !== undefined ? String(body.systemPrompt) : CONFIG.translation.systemPrompt,
                 promptTemplate: body.promptTemplate ? String(body.promptTemplate) : CONFIG.translation.promptTemplate,
                 temperature: body.temperature !== undefined ? Number(body.temperature) : CONFIG.translation.temperature,
@@ -2151,6 +2308,16 @@ function renderAdminHtml() {
           </div>
           <div style="margin-top:12px;"><label data-i18n="lblSysPrompt">System Prompt (optional)</label><textarea id="tSysPrompt" rows="2"></textarea></div>
           <div style="margin-top:12px;"><label data-i18n="lblPromptTpl">Prompt Template ({{targetLanguage}}, {{sourceLanguage}}, {{text}})</label><textarea id="tPromptTpl" rows="3"></textarea></div>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <div>
+                <strong data-i18n="extraEndpointsTitle">Additional Translation Endpoints (Load Balancing &amp; Failover)</strong>
+                <div class="muted" style="font-size:12px;" data-i18n="extraEndpointsHint">Optional extra OpenAI-compatible servers. Requests are automatically balanced to the least busy healthy node with automatic failover.</div>
+              </div>
+              <button type="button" id="btnAddEndpoint" data-i18n="addEndpoint">+ Add Endpoint</button>
+            </div>
+            <div id="endpointsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
           <div class="row" style="margin-top:14px;">
             <button type="submit" class="primary" data-i18n="saveHotReload">Save &amp; Hot Reload</button>
           </div>
@@ -2338,6 +2505,15 @@ const I18N = {
     lblModel: 'Model Name',
     lblApiKey: 'API Key (leave blank to keep existing)',
     clearApiKey: 'Clear API Key (unauthenticated local backend)',
+    extraEndpointsTitle: 'Additional Translation Endpoints (Load Balancing & Failover)',
+    extraEndpointsHint: 'Optional extra OpenAI-compatible servers. Requests are automatically balanced to the least busy healthy node with automatic failover.',
+    addEndpoint: '+ Add Endpoint',
+    epModelPh: 'Model (blank = inherit default)',
+    epKeyPh: 'API Key (blank = keep / inherit)',
+    epEnabled: 'Enabled',
+    epTest: 'Test',
+    epRemove: 'Remove',
+    epEmpty: 'No extra endpoints configured (using primary API URL only).',
     lblConcurrency: 'Concurrency per Page',
     lblTimeout: 'Request Timeout (ms)',
     lblMaxChar: 'Max Chars per Chunk',
@@ -2495,6 +2671,15 @@ const I18N = {
     lblModel: '模型名称 (model)',
     lblApiKey: 'API Key (留空则保留原密钥)',
     clearApiKey: '清空 API Key（无鉴权本地节点如 Ollama）',
+    extraEndpointsTitle: '额外翻译服务器节点（负载均衡与故障转移）',
+    extraEndpointsHint: '可选添加多个 OpenAI 兼容翻译节点。系统会自动将请求分配给最空闲的健康节点，节点异常时自动切换重试。',
+    addEndpoint: '+ 新增节点',
+    epModelPh: '模型名（留空则继承默认）',
+    epKeyPh: 'API Key（留空保留原密钥/继承默认）',
+    epEnabled: '启用',
+    epTest: '测试',
+    epRemove: '移除',
+    epEmpty: '暂未配置额外节点（当前仅使用上方主 API 地址）。',
     lblConcurrency: '单页并发数 (concurrency)',
     lblTimeout: '单次请求超时 ms (timeoutMs)',
     lblMaxChar: '单块最大字符 (maxCharChunk)',
@@ -3079,6 +3264,83 @@ window.deleteSite = async function(idx) {
   } catch (err) { toast(err.message, true); }
 };
 
+function renderEndpointsList(endpoints) {
+  const wrap = $('endpointsList');
+  wrap.innerHTML = '';
+  const list = Array.isArray(endpoints) ? endpoints : [];
+  if (!list.length) {
+    wrap.innerHTML = '<div class="muted" style="font-size:12px;">' + esc(t('epEmpty')) + '</div>';
+    return;
+  }
+  list.forEach((ep, idx) => {
+    const row = document.createElement('div');
+    row.className = 'ep-row';
+    row.style.cssText = 'display:grid;grid-template-columns:2fr 1.1fr 1.1fr auto;gap:8px;align-items:center;padding:8px;background:#0b1220;border:1px solid var(--border);border-radius:6px;';
+    const keyPh = ep.hasApiKey ? t('apiKeyConfigured', { masked: ep.apiKeyMasked }) : t('epKeyPh');
+    row.innerHTML =
+      '<input class="ep-url" placeholder="https://node2/v1/chat/completions" value="' + esc(ep.apiUrl || '') + '" />' +
+      '<input class="ep-model" placeholder="' + esc(t('epModelPh')) + '" value="' + esc(ep.model || '') + '" />' +
+      '<input class="ep-key" type="password" placeholder="' + esc(keyPh) + '" value="" />' +
+      '<div class="row" style="gap:6px;flex-wrap:nowrap;">' +
+        '<label class="chk" style="margin:0;white-space:nowrap;"><input class="ep-enabled" type="checkbox" ' + (ep.enabled !== false ? 'checked' : '') + ' /><span>' + esc(t('epEnabled')) + '</span></label>' +
+        '<button type="button" class="ep-test-btn" data-idx="' + idx + '">' + esc(t('epTest')) + '</button>' +
+        '<button type="button" class="danger ep-del-btn" data-idx="' + idx + '">' + esc(t('epRemove')) + '</button>' +
+      '</div>';
+    row.querySelector('.ep-del-btn').addEventListener('click', () => {
+      row.remove();
+      if (!$('endpointsList').querySelector('.ep-row')) {
+        renderEndpointsList([]);
+      }
+    });
+    row.querySelector('.ep-test-btn').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const epUrl = row.querySelector('.ep-url').value.trim();
+      const epModel = row.querySelector('.ep-model').value.trim() || $('tModel').value.trim();
+      const epKey = row.querySelector('.ep-key').value;
+      if (!epUrl) { toast('API URL is required', true); return; }
+      btn.disabled = true; btn.textContent = t('testing');
+      try {
+        const r = await api('/api/translation/test', {
+          method: 'POST',
+          body: {
+            text: $('testText').value,
+            targetLang: $('testLang').value,
+            apiUrl: epUrl,
+            model: epModel,
+            apiKey: epKey,
+            endpointIndex: idx,
+            systemPrompt: $('tSysPrompt').value,
+            promptTemplate: $('tPromptTpl').value,
+            temperature: Number($('tTemp').value)
+          }
+        });
+        toast(epUrl + ' OK (' + r.latencyMs + 'ms)');
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        btn.disabled = false; btn.textContent = t('epTest');
+      }
+    });
+    wrap.appendChild(row);
+  });
+}
+
+function collectEndpointsFromForm() {
+  const rows = Array.from($('endpointsList').querySelectorAll('.ep-row'));
+  return rows.map(row => ({
+    apiUrl: row.querySelector('.ep-url').value.trim(),
+    model: row.querySelector('.ep-model').value.trim(),
+    apiKey: row.querySelector('.ep-key').value,
+    enabled: row.querySelector('.ep-enabled').checked
+  })).filter(ep => ep.apiUrl);
+}
+
+$('btnAddEndpoint').addEventListener('click', () => {
+  const existing = collectEndpointsFromForm();
+  existing.push({ apiUrl: '', model: '', apiKey: '', enabled: true });
+  renderEndpointsList(existing);
+});
+
 function fillTranslationForm(tr, envOverrides) {
   $('tApiUrl').value = tr.apiUrl || '';
   $('tModel').value = tr.model || '';
@@ -3093,6 +3355,7 @@ function fillTranslationForm(tr, envOverrides) {
   $('tTemp').value = tr.temperature ?? 0;
   $('tSysPrompt').value = tr.systemPrompt || '';
   $('tPromptTpl').value = tr.promptTemplate || '';
+  renderEndpointsList(tr.endpoints || []);
 
   const envList = [];
   if (envOverrides?.apiUrl) envList.push('TRANSLATION_API_URL');
@@ -3123,12 +3386,14 @@ $('transForm').addEventListener('submit', async (e) => {
         contextWindow: Number($('tCtxWin').value),
         temperature: Number($('tTemp').value),
         systemPrompt: $('tSysPrompt').value,
-        promptTemplate: $('tPromptTpl').value
+        promptTemplate: $('tPromptTpl').value,
+        endpoints: collectEndpointsFromForm()
       }
     });
     $('tApiKey').value = '';
     $('tClearKey').checked = false;
     $('tApiKey').placeholder = r.hasApiKey ? t('apiKeyConfigured', { masked: r.apiKeyMasked }) : t('apiKeyEmpty');
+    if (Array.isArray(r.endpoints)) renderEndpointsList(r.endpoints);
     toast(t('transSaved'));
   } catch (err) { toast(err.message, true); }
 });
