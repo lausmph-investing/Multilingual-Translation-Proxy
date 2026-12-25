@@ -1000,6 +1000,70 @@ function resolvePublicProtocol(site, req) {
     return site.publicProtocol;
 }
 
+const JSONLD_URL_KEYS = new Set(['url', '@id', 'item', 'mainEntityOfPage']);
+const JSONLD_TEXT_KEYS = new Set(['name', 'headline', 'description', 'alternateName', 'caption', 'text', 'articleSection']);
+
+function rewriteAbsoluteProxyUrl(rawUrl, site, protocol, host) {
+    if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+    const trimmed = rawUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return rawUrl;
+    try {
+        const parsed = new URL(trimmed);
+        if (site.rewriteDomainSet.has(parsed.hostname.toLowerCase())) {
+            const rebuiltPath = (parsed.pathname || '/').replace(/^([^/])/, '/$1') + parsed.search + parsed.hash;
+            return `${protocol}://${host}${rebuiltPath}`;
+        }
+    } catch (e) {
+        return rawUrl;
+    }
+    return rawUrl;
+}
+
+function processJsonLdNode(node, site, protocol, host, currentHreflang, enqueueOrResolve) {
+    let modified = false;
+    if (!node || typeof node !== 'object') return false;
+
+    if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+            if (processJsonLdNode(node[i], site, protocol, host, currentHreflang, enqueueOrResolve)) {
+                modified = true;
+            }
+        }
+        return modified;
+    }
+
+    for (const key of Object.keys(node)) {
+        const val = node[key];
+        if (typeof val === 'string') {
+            if (JSONLD_URL_KEYS.has(key)) {
+                const rewritten = rewriteAbsoluteProxyUrl(val, site, protocol, host);
+                if (rewritten !== val) {
+                    node[key] = rewritten;
+                    modified = true;
+                }
+            } else if (key === 'inLanguage' && currentHreflang) {
+                if (val !== currentHreflang) {
+                    node[key] = currentHreflang;
+                    modified = true;
+                }
+            } else if (enqueueOrResolve && JSONLD_TEXT_KEYS.has(key) && val.trim() && !/^https?:\/\//i.test(val.trim())) {
+                const targetObj = node;
+                const targetKey = key;
+                enqueueOrResolve(val, (finalStr) => {
+                    targetObj[targetKey] = finalStr;
+                });
+                modified = true;
+            }
+        } else if (val && typeof val === 'object') {
+            if (processJsonLdNode(val, site, protocol, host, currentHreflang, enqueueOrResolve)) {
+                modified = true;
+            }
+        }
+    }
+
+    return modified;
+}
+
 function applySeoTags($, site, host, reqUrl, langConfig, req) {
     const protocol = resolvePublicProtocol(site, req);
     const sourceLangConfig = site.languages[site.sourceLang] || CONFIG.languages[site.sourceLang];
@@ -1164,6 +1228,29 @@ app.all(/.*/, async (req, res) => {
             const $ = cheerio.load(Buffer.from(response.data).toString('utf-8'), { decodeEntities: false });
             let pageCacheHits = 0;
             let pageApiItems = 0;
+            const jsonLdTargets = [];
+            const publicProtocol = resolvePublicProtocol(site, req);
+            const sourceLangCfg = site.languages[site.sourceLang] || CONFIG.languages[site.sourceLang];
+            const currentHreflang = langConfig ? langConfig.hreflang : (sourceLangCfg ? sourceLangCfg.hreflang : site.sourceLang);
+
+            const collectJsonLd = (enqueueFn) => {
+                if (isIgnoredPath) return;
+                $('script[type="application/ld+json"]').each((i, el) => {
+                    const $el = $(el);
+                    if ($el.closest('.notranslate, [data-no-translate]').length) return;
+                    const rawJson = $el.html();
+                    if (!rawJson || !rawJson.trim()) return;
+                    try {
+                        const parsed = JSON.parse(rawJson);
+                        const touched = processJsonLdNode(parsed, site, publicProtocol, host, currentHreflang, enqueueFn);
+                        if (touched) {
+                            jsonLdTargets.push({ $el, parsed });
+                        }
+                    } catch (e) {
+                        // Invalid JSON-LD left untouched
+                    }
+                });
+            };
 
             if (shouldTranslate) {
                 STATS.translatedPages++;
@@ -1267,6 +1354,8 @@ app.all(/.*/, async (req, res) => {
                     }
                 });
 
+                collectJsonLd(enqueueOrResolve);
+
                 pageApiItems = queue.length;
                 if (queue.length > 0) {
                     const { translatedTexts } = await translateTexts(
@@ -1308,6 +1397,12 @@ app.all(/.*/, async (req, res) => {
                         }
                     });
                 }
+            } else {
+                collectJsonLd(null);
+            }
+
+            for (const item of jsonLdTargets) {
+                item.$el.text(JSON.stringify(item.parsed).replace(/<\/script/gi, '<\\/script'));
             }
 
             $('[src], [href], form[action]').each((i, el) => {
