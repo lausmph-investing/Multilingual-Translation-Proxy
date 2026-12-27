@@ -53,13 +53,13 @@ function cleanCache() {
             logger: { info: logInfo, warn: logWarn, error: logWarn }
         }).init();
 
-        const removed = store.cleanInvalid();
+        const removed = process.env.CLEAN_SQLITE === 'true' ? store.cleanInvalid() : 0;
         const stats = store.getLangStats();
         let total = 0;
         for (const s of stats) total += s.entries;
         store.close();
 
-        logCyan(`Cache cleanup completed. Languages: ${stats.length}, Total entries: ${total}, Invalid removed: ${removed}`);
+        logCyan(`SQLite cache ready. Languages: ${stats.length}, Total entries: ${total}` + (removed > 0 ? `, Invalid removed: ${removed}` : ''));
     } catch (error) {
         logWarn('Cache cleanup error: ' + error.message);
     }

@@ -17,6 +17,7 @@ class SqliteCacheStore {
         this.db = null;
         this.hot = new Map(); // `${lang}\0${k}` -> { t, c }
         this.pendingHits = new Map(); // `${lang}\0${k}` -> delta
+        this.langCounts = new Map(); // lang -> entry count (avoids full-table scans!)
         this.stmts = {};
     }
 
@@ -36,29 +37,34 @@ class SqliteCacheStore {
                 c    INTEGER NOT NULL DEFAULT 1,
                 PRIMARY KEY (lang, k)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS lang_stats (
+                lang    TEXT PRIMARY KEY,
+                entries INTEGER NOT NULL DEFAULT 0
+            ) WITHOUT ROWID;
         `);
 
         this.stmts.get = this.db.prepare('SELECT t, c FROM translations WHERE lang = ? AND k = ?');
-        this.stmts.upsert = this.db.prepare(
-            'INSERT INTO translations (lang, k, t, c) VALUES (?, ?, ?, ?) ' +
-            'ON CONFLICT(lang, k) DO UPDATE SET t = excluded.t, c = excluded.c'
-        );
         this.stmts.insertIgnore = this.db.prepare(
             'INSERT OR IGNORE INTO translations (lang, k, t, c) VALUES (?, ?, ?, ?)'
+        );
+        this.stmts.updateExisting = this.db.prepare(
+            'UPDATE translations SET t = ?, c = ? WHERE lang = ? AND k = ?'
         );
         this.stmts.incHit = this.db.prepare(
             'UPDATE translations SET c = c + ? WHERE lang = ? AND k = ?'
         );
         this.stmts.del = this.db.prepare('DELETE FROM translations WHERE lang = ? AND k = ?');
-        this.stmts.langStats = this.db.prepare(
-            'SELECT lang, COUNT(*) AS entries, COALESCE(SUM(c), 0) AS totalHits FROM translations GROUP BY lang'
+        this.stmts.getLangStatsTable = this.db.prepare('SELECT lang, entries FROM lang_stats');
+        this.stmts.upsertLangStat = this.db.prepare(
+            'INSERT INTO lang_stats (lang, entries) VALUES (?, ?) ' +
+            'ON CONFLICT(lang) DO UPDATE SET entries = excluded.entries'
         );
-        this.stmts.countLang = this.db.prepare('SELECT COUNT(*) AS cnt FROM translations WHERE lang = ?');
+        this.stmts.delLangStat = this.db.prepare('DELETE FROM lang_stats WHERE lang = ?');
         this.stmts.searchAll = this.db.prepare(
-            'SELECT k, t, c FROM translations WHERE lang = ? ORDER BY c DESC LIMIT ?'
+            'SELECT k, t, c FROM translations WHERE lang = ? LIMIT ?'
         );
         this.stmts.searchLike = this.db.prepare(
-            'SELECT k, t, c FROM translations WHERE lang = ? AND (k LIKE ? OR t LIKE ?) ORDER BY c DESC LIMIT ?'
+            'SELECT k, t, c FROM translations WHERE lang = ? AND (k LIKE ? OR t LIKE ?) LIMIT ?'
         );
         this.stmts.evictLowest = this.db.prepare(
             'DELETE FROM translations WHERE lang = ? AND k IN (' +
@@ -66,8 +72,44 @@ class SqliteCacheStore {
             ')'
         );
 
+        this._loadOrInitLangStats();
         this.migrateLegacyJsonFiles();
         return this;
+    }
+
+    _loadOrInitLangStats() {
+        const rows = this.stmts.getLangStatsTable.all();
+        if (rows.length > 0) {
+            for (const r of rows) {
+                this.langCounts.set(r.lang, Number(r.entries || 0));
+            }
+            return;
+        }
+        // One-time bootstrap for existing DBs created before lang_stats table existed
+        const anyRow = this.db.prepare('SELECT 1 FROM translations LIMIT 1').get();
+        if (!anyRow) return;
+        this.logger.info('Building one-time language count summary table...');
+        const computed = this.db.prepare('SELECT lang, COUNT(*) AS entries FROM translations GROUP BY lang').all();
+        const saveStats = this.db.transaction((items) => {
+            for (const r of items) {
+                const cnt = Number(r.entries || 0);
+                this.langCounts.set(r.lang, cnt);
+                this.stmts.upsertLangStat.run(r.lang, cnt);
+            }
+        });
+        saveStats(computed);
+    }
+
+    _adjustLangCount(lang, delta) {
+        if (!delta) return;
+        const next = Math.max(0, (this.langCounts.get(lang) || 0) + delta);
+        if (next === 0) {
+            this.langCounts.delete(lang);
+            this.stmts.delLangStat.run(lang);
+        } else {
+            this.langCounts.set(lang, next);
+            this.stmts.upsertLangStat.run(lang, next);
+        }
     }
 
     migrateLegacyJsonFiles() {
@@ -117,6 +159,9 @@ class SqliteCacheStore {
                 }
                 if (batch.length > 0) {
                     totalInserted += insertBatch(lang, batch);
+                }
+                if (totalInserted > 0) {
+                    this._adjustLangCount(lang, totalInserted);
                 }
 
                 fs.renameSync(fullPath, `${fullPath}.migrated`);
@@ -179,7 +224,12 @@ class SqliteCacheStore {
 
     set(lang, k, t, c = 1) {
         const count = Math.max(1, Number(c || 1));
-        this.stmts.upsert.run(lang, k, t, count);
+        const ins = this.stmts.insertIgnore.run(lang, k, t, count);
+        if (ins.changes > 0) {
+            this._adjustLangCount(lang, 1);
+        } else {
+            this.stmts.updateExisting.run(t, count, lang, k);
+        }
         this._hotPut(lang, k, { t, c: count });
     }
 
@@ -188,6 +238,9 @@ class SqliteCacheStore {
         this.hot.delete(hk);
         this.pendingHits.delete(hk);
         const info = this.stmts.del.run(lang, k);
+        if (info.changes > 0) {
+            this._adjustLangCount(lang, -info.changes);
+        }
         return info.changes > 0;
     }
 
@@ -219,12 +272,14 @@ class SqliteCacheStore {
         let evicted = 0;
         const threshold = options.cleanupThreshold !== undefined ? Number(options.cleanupThreshold) : this.cleanupThreshold;
         if (threshold > 0) {
-            const stats = this.stmts.langStats.all();
-            for (const row of stats) {
-                if (row.entries > threshold) {
-                    const toDrop = Math.floor(row.entries * 0.2);
-                    const info = this.stmts.evictLowest.run(row.lang, row.lang, toDrop);
-                    evicted += info.changes;
+            for (const [lang, entries] of Array.from(this.langCounts.entries())) {
+                if (entries > threshold) {
+                    const toDrop = Math.floor(entries * 0.2);
+                    const info = this.stmts.evictLowest.run(lang, lang, toDrop);
+                    if (info.changes > 0) {
+                        evicted += info.changes;
+                        this._adjustLangCount(lang, -info.changes);
+                    }
                 }
             }
             if (evicted > 0) {
@@ -243,24 +298,21 @@ class SqliteCacheStore {
 
     getLangStats() {
         if (!this.db) return [];
-        return this.stmts.langStats.all().map(r => ({
-            lang: r.lang,
-            entries: Number(r.entries || 0),
-            totalHits: Number(r.totalHits || 0),
-            dirty: false
-        }));
+        const res = [];
+        for (const [lang, entries] of this.langCounts.entries()) {
+            res.push({ lang, entries, dirty: false });
+        }
+        return res;
     }
 
     getLanguageCount() {
-        if (!this.db) return 0;
-        return this.stmts.langStats.all().length;
+        return this.langCounts.size;
     }
 
     search(lang, query = '', limit = 80) {
         if (!this.db || !lang) return { total: 0, items: [] };
         const safeLimit = Math.min(200, Math.max(1, Number(limit || 80)));
-        const totalRow = this.stmts.countLang.get(lang);
-        const total = totalRow ? Number(totalRow.cnt || 0) : 0;
+        const total = this.langCounts.get(lang) || 0;
         if (total === 0) return { total: 0, items: [] };
 
         const q = String(query || '').trim();
@@ -281,6 +333,9 @@ class SqliteCacheStore {
         ).run();
         if (info.changes > 0) {
             this.hot.clear();
+            this.db.exec('DELETE FROM lang_stats');
+            this.langCounts.clear();
+            this._loadOrInitLangStats();
         }
         return info.changes;
     }
