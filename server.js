@@ -1072,6 +1072,22 @@ function resolvePublicProtocol(site, req) {
 const JSONLD_URL_KEYS = new Set(['url', '@id', 'item', 'mainEntityOfPage']);
 const JSONLD_TEXT_KEYS = new Set(['name', 'headline', 'description', 'alternateName', 'caption', 'text', 'articleSection']);
 
+function hasNoTranslateAncestor(el) {
+    let cur = el;
+    while (cur) {
+        const attribs = cur.attribs;
+        if (attribs) {
+            if (attribs['data-no-translate'] !== undefined) return true;
+            const cls = attribs.class;
+            if (cls && cls.includes('notranslate') && /(?:^|\s)notranslate(?:\s|$)/.test(cls)) {
+                return true;
+            }
+        }
+        cur = cur.parent;
+    }
+    return false;
+}
+
 function rewriteAbsoluteProxyUrl(rawUrl, site, protocol, host) {
     if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
     const trimmed = rawUrl.trim();
@@ -1305,8 +1321,8 @@ app.all(/.*/, async (req, res) => {
             const collectJsonLd = (enqueueFn) => {
                 if (isIgnoredPath) return;
                 $('script[type="application/ld+json"]').each((i, el) => {
+                    if (hasNoTranslateAncestor(el)) return;
                     const $el = $(el);
-                    if ($el.closest('.notranslate, [data-no-translate]').length) return;
                     const rawJson = $el.html();
                     if (!rawJson || !rawJson.trim()) return;
                     try {
@@ -1364,7 +1380,7 @@ app.all(/.*/, async (req, res) => {
 
                 const title = $('title');
                 const tText = title.text();
-                if (tText && tText.trim() && !title.closest('.notranslate, [data-no-translate]').length) {
+                if (tText && tText.trim() && (!title[0] || !hasNoTranslateAncestor(title[0]))) {
                     enqueueOrResolve(tText, (finalStr) => title.text(finalStr));
                 }
 
@@ -1377,8 +1393,8 @@ app.all(/.*/, async (req, res) => {
                     'meta[name="twitter:description"]'
                 ];
                 $(metaSelectors.join(', ')).each((i, el) => {
+                    if (hasNoTranslateAncestor(el)) return;
                     const $el = $(el);
-                    if ($el.closest('.notranslate, [data-no-translate]').length) return;
                     const content = $el.attr('content');
                     if (content && content.trim()) {
                         enqueueOrResolve(content, (finalStr) => $el.attr('content', finalStr));
@@ -1386,8 +1402,8 @@ app.all(/.*/, async (req, res) => {
                 });
 
                 $('[alt], [title], [placeholder]').each((i, el) => {
+                    if (hasNoTranslateAncestor(el)) return;
                     const $el = $(el);
-                    if ($el.closest('.notranslate, [data-no-translate]').length) return;
                     ['alt', 'title', 'placeholder'].forEach(attrName => {
                         const attrVal = $el.attr(attrName);
                         if (attrVal && attrVal.trim()) {
@@ -1397,8 +1413,8 @@ app.all(/.*/, async (req, res) => {
                 });
 
                 $('input[type="submit"][value], input[type="button"][value]').each((i, el) => {
+                    if (hasNoTranslateAncestor(el)) return;
                     const $el = $(el);
-                    if ($el.closest('.notranslate, [data-no-translate]').length) return;
                     const val = $el.attr('value');
                     if (val && val.trim()) {
                         enqueueOrResolve(val, (finalStr) => $el.attr('value', finalStr));
@@ -1407,9 +1423,10 @@ app.all(/.*/, async (req, res) => {
 
                 $('body').find('*').contents().each((i, el) => {
                     if (el.type === 'text') {
-                        const parent = $(el).parent().prop('tagName')?.toLowerCase();
-                        if (site.skipTagsSet.has(parent)) return;
-                        if ($(el).closest('.notranslate, [data-no-translate]').length) return;
+                        const parentEl = el.parent;
+                        const parentTag = parentEl && parentEl.name ? parentEl.name.toLowerCase() : '';
+                        if (site.skipTagsSet.has(parentTag)) return;
+                        if (hasNoTranslateAncestor(parentEl)) return;
 
                         enqueueOrResolve(el.data, (finalStr) => {
                             el.data = finalStr;
@@ -1428,6 +1445,7 @@ app.all(/.*/, async (req, res) => {
                         site.languages,
                         requestTag
                     );
+                    const newCacheBatch = [];
                     translatedTexts.forEach((t, i) => {
                         if (t && typeof t === 'string') {
                             const targets = nodeGroups[i];
@@ -1449,8 +1467,8 @@ app.all(/.*/, async (req, res) => {
                                 }
 
                                 if (t.trim().toLowerCase() !== original.trim().toLowerCase()) {
-                                    if (original.length <= CONFIG.cache.maxPhraseLength && cacheStore) {
-                                        cacheStore.set(targetLangCode, normalizeCacheKey(original), t, targets.length);
+                                    if (original.length <= CONFIG.cache.maxPhraseLength) {
+                                        newCacheBatch.push([normalizeCacheKey(original), t, targets.length]);
                                     }
                                 }
                             } else {
@@ -1458,6 +1476,9 @@ app.all(/.*/, async (req, res) => {
                             }
                         }
                     });
+                    if (newCacheBatch.length > 0 && cacheStore) {
+                        cacheStore.setMany(targetLangCode, newCacheBatch);
+                    }
                 }
             } else {
                 collectJsonLd(null);
@@ -1468,8 +1489,8 @@ app.all(/.*/, async (req, res) => {
             }
 
             $('[src], [href], form[action]').each((i, el) => {
+                if (hasNoTranslateAncestor(el)) return;
                 const $el = $(el);
-                if ($el.closest('.notranslate, [data-no-translate]').length) return;
 
                 ['src', 'href', 'action'].forEach(attr => {
                     const val = $el.attr(attr);
@@ -1483,8 +1504,8 @@ app.all(/.*/, async (req, res) => {
             });
 
             $('[srcset]').each((i, el) => {
+                if (hasNoTranslateAncestor(el)) return;
                 const $el = $(el);
-                if ($el.closest('.notranslate, [data-no-translate]').length) return;
                 const val = $el.attr('srcset');
                 if (val) {
                     $el.attr('srcset', rewriteSrcset(val, site, host));

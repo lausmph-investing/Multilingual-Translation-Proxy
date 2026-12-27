@@ -148,7 +148,9 @@ class SqliteCacheStore {
             this.hot.delete(hk);
             this.hot.set(hk, cached);
             cached.c = (cached.c || 0) + 1;
-            this.pendingHits.set(hk, (this.pendingHits.get(hk) || 0) + 1);
+            if (this.cleanupThreshold > 0) {
+                this.pendingHits.set(hk, (this.pendingHits.get(hk) || 0) + 1);
+            }
             return cached;
         }
 
@@ -157,7 +159,9 @@ class SqliteCacheStore {
 
         const entry = { t: row.t, c: (row.c || 0) + 1 };
         this._hotPut(lang, k, entry);
-        this.pendingHits.set(hk, (this.pendingHits.get(hk) || 0) + 1);
+        if (this.cleanupThreshold > 0) {
+            this.pendingHits.set(hk, (this.pendingHits.get(hk) || 0) + 1);
+        }
         return entry;
     }
 
@@ -170,6 +174,31 @@ class SqliteCacheStore {
             this.stmts.updateExisting.run(t, count, lang, k);
         }
         this._hotPut(lang, k, { t, c: count });
+    }
+
+    setMany(lang, items) {
+        if (!this.db || !Array.isArray(items) || items.length === 0) return;
+        const runBatch = this.db.transaction((rows) => {
+            let newCount = 0;
+            for (let i = 0; i < rows.length; i++) {
+                const [k, t, rawC] = rows[i];
+                const count = Math.max(1, Number(rawC || 1));
+                const ins = this.stmts.insertIgnore.run(lang, k, t, count);
+                if (ins.changes > 0) {
+                    newCount++;
+                } else {
+                    this.stmts.updateExisting.run(t, count, lang, k);
+                }
+            }
+            if (newCount > 0) {
+                this._adjustLangCount(lang, newCount);
+            }
+        });
+        runBatch(items);
+        for (let i = 0; i < items.length; i++) {
+            const [k, t, rawC] = items[i];
+            this._hotPut(lang, k, { t, c: Math.max(1, Number(rawC || 1)) });
+        }
     }
 
     delete(lang, k) {
