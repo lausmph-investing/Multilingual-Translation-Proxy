@@ -1684,7 +1684,9 @@ function createAdminApp() {
                 hitRate,
                 totalPhrases,
                 cachedLanguages: langStats.length,
-                dirtyLanguages: []
+                dirtyLanguages: [],
+                hotCacheSize: cacheStore ? cacheStore.hot.size : 0,
+                hotCacheMax: CONFIG.cache.hotCacheSize
             },
             server: {
                 proxyPort: CONFIG.server.port,
@@ -1706,10 +1708,8 @@ function createAdminApp() {
             if (result.skipped) {
                 return res.status(409).json({ error: result.reason });
             }
-            const msg = result.savedLangs.length > 0
-                ? `Saved ${result.savedLangs.length} languages: ${result.savedLangs.join(', ')}`
-                : 'No dirty cache entries to save';
-            return res.json({ ok: true, savedLangs: result.savedLangs, message: msg });
+            const msg = `SQLite checkpoint completed (hit counts synced: ${result.flushedHits || 0}, evicted: ${result.evicted || 0})`;
+            return res.json({ ok: true, savedLangs: result.savedLangs, flushedHits: result.flushedHits || 0, evicted: result.evicted || 0, message: msg });
         } catch (e) {
             return res.status(500).json({ error: `Failed to save cache: ${e.message}` });
         }
@@ -2291,7 +2291,7 @@ function renderAdminHtml() {
     <!-- Cache -->
     <section id="tab-cache" class="tab-sec hidden">
       <div class="page-header">
-        <h2 data-i18n="cacheTitle">In-Memory Cache Inspector</h2>
+        <h2 data-i18n="cacheTitle">SQLite Cache Inspector</h2>
         <button id="btnSaveCache2" class="primary" data-i18n="saveCacheDisk">Save Cache to Disk</button>
       </div>
       <div class="box">
@@ -2394,10 +2394,11 @@ const I18N = {
     navCache: 'Cache Inspector',
     toggleDebug: 'Toggle Debug Logs',
     reloadGlossary: 'Reload Glossary',
-    saveCacheDisk: 'Save Cache to Disk',
+    saveCacheDisk: 'Checkpoint SQLite',
     refresh: 'Refresh',
     runtimeInfo: 'Runtime Info',
-    cacheByLang: 'In-Memory Phrase Cache by Language',
+    cacheByLang: 'SQLite Phrase Cache by Language',
+    hotLruLabel: 'Hot LRU Cache',
     colLangCode: 'Code',
     colName: 'Name',
     colEntries: 'Entries',
@@ -2560,10 +2561,11 @@ const I18N = {
     navCache: '缓存管理',
     toggleDebug: '切换调试日志',
     reloadGlossary: '重载纠错字典',
-    saveCacheDisk: '立即保存缓存到磁盘',
+    saveCacheDisk: '同步统计并合并 WAL',
     refresh: '刷新',
     runtimeInfo: '运行信息',
-    cacheByLang: '各语种内存缓存分布',
+    cacheByLang: '各语种 SQLite 缓存分布',
+    hotLruLabel: '内存 LRU 热缓存',
     colLangCode: '语言代码',
     colName: '名称',
     colEntries: '词条数',
@@ -2931,6 +2933,7 @@ async function loadDashboard() {
       esc(t('cfgFile')) + ': ' + esc(d.server.configPath) + '<br>' +
       esc(t('transModel')) + ': ' + (d.server.model ? (esc(d.server.model) + ' (' + esc(d.server.apiUrl) + ')') : '<span class="badge b-yellow">' + esc(t('modelUnset')) + '</span>') + '<br>' +
       esc(t('debugLogs')) + ': ' + (d.server.debug ? '<span class="badge b-green">' + esc(t('on')) + '</span>' : '<span class="badge b-blue">' + esc(t('off')) + '</span>') +
+      ' &nbsp;|&nbsp; ' + esc(t('hotLruLabel')) + ': ' + (d.stats.hotCacheSize || 0).toLocaleString() + ' / ' + (d.stats.hotCacheMax || 0).toLocaleString() +
       ' &nbsp;|&nbsp; ' + esc(t('lastSave')) + ': ' + (d.stats.lastCacheSaveAt ? new Date(d.stats.lastCacheSaveAt).toLocaleString() : esc(t('neverSaved')));
 
     $('dashLangTable').innerHTML = d.langStats.length
