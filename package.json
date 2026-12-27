@@ -4,9 +4,8 @@
   "description": "Open-source LLM-powered reverse proxy that turns any website into a multi-language, SEO-friendly website via a simple config file.",
   "main": "server.js",
   "scripts": {
-    "start": "node clean_cache.js && node server.js",
-    "serve": "node server.js",
-    "clean-cache": "node clean_cache.js"
+    "start": "node server.js",
+    "serve": "node server.js"
   },
   "keywords": [
     "translation",

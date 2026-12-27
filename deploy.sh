@@ -55,7 +55,6 @@ Commands:
   stop | down       Stop and remove container
   status            Show container state, resource usage, and /_proxy_health output
   logs [N]          Follow container logs (default last 100 lines)
-  clean-cache       Run clean_cache.js against ./cache
   help              Show this help message
 
 Options:
@@ -403,16 +402,6 @@ cmd_logs() {
   docker logs -f --tail "$tail_lines" "$CONTAINER_NAME"
 }
 
-cmd_clean_cache() {
-  ensure_files
-  info "Running clean_cache.js..."
-  if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q true; then
-    docker exec "$CONTAINER_NAME" node clean_cache.js
-  else
-    run_compose run --rm --no-deps translation-proxy node clean_cache.js
-  fi
-}
-
 # -----------------------------------------------------------
 # CLI Argument Parsing
 # -----------------------------------------------------------
@@ -421,7 +410,7 @@ EXTRA_ARG=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|up|update|reconfigure|restart|stop|down|status|logs|clean-cache|help)
+    install|up|update|reconfigure|restart|stop|down|status|logs|help)
       COMMAND="$1"
       shift
       if [ "$COMMAND" = "logs" ] && [ $# -gt 0 ] && [[ "$1" =~ ^[0-9]+$ ]]; then
@@ -485,8 +474,5 @@ case "$COMMAND" in
     ;;
   logs)
     cmd_logs "${EXTRA_ARG:-100}"
-    ;;
-  clean-cache)
-    cmd_clean_cache
     ;;
 esac
