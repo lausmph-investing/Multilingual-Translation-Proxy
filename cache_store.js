@@ -73,7 +73,6 @@ class SqliteCacheStore {
         );
 
         this._loadOrInitLangStats();
-        this.migrateLegacyJsonFiles();
         return this;
     }
 
@@ -109,66 +108,6 @@ class SqliteCacheStore {
         } else {
             this.langCounts.set(lang, next);
             this.stmts.upsertLangStat.run(lang, next);
-        }
-    }
-
-    migrateLegacyJsonFiles() {
-        let files = [];
-        try {
-            files = fs.readdirSync(this.cacheDir).filter(f => f.endsWith('.json')).sort();
-        } catch (e) {
-            return;
-        }
-        if (files.length === 0) return;
-
-        this.logger.info(`Detected ${files.length} legacy JSON cache file(s); migrating to SQLite (${this.dbPath}) one by one...`);
-        const insertBatch = this.db.transaction((lang, entries) => {
-            let inserted = 0;
-            for (let i = 0; i < entries.length; i++) {
-                const [k, t, c] = entries[i];
-                const info = this.stmts.insertIgnore.run(lang, k, t, c);
-                if (info.changes > 0) inserted++;
-            }
-            return inserted;
-        });
-
-        for (const file of files) {
-            const fullPath = path.join(this.cacheDir, file);
-            const lang = file.slice(0, -5);
-            try {
-                const raw = fs.readFileSync(fullPath, 'utf-8');
-                const parsed = JSON.parse(raw);
-                const keys = Object.keys(parsed);
-                let totalInserted = 0;
-                let batch = [];
-
-                for (let i = 0; i < keys.length; i++) {
-                    const k = keys[i];
-                    const v = parsed[k];
-                    const t = String(typeof v === 'string' ? v : (v && v.t ? v.t : '')).trim();
-                    const c = (v && typeof v === 'object' && Number.isFinite(Number(v.c))) ? Math.max(1, Number(v.c)) : 1;
-
-                    if (!t || t.includes('[object Object]') || k.trim().toLowerCase() === t.toLowerCase()) {
-                        continue;
-                    }
-                    batch.push([k, t, c]);
-                    if (batch.length >= 10000) {
-                        totalInserted += insertBatch(lang, batch);
-                        batch = [];
-                    }
-                }
-                if (batch.length > 0) {
-                    totalInserted += insertBatch(lang, batch);
-                }
-                if (totalInserted > 0) {
-                    this._adjustLangCount(lang, totalInserted);
-                }
-
-                fs.renameSync(fullPath, `${fullPath}.migrated`);
-                this.logger.info(`Migrated [${lang}]: ${totalInserted} entries -> SQLite (archived ${file}.migrated)`);
-            } catch (e) {
-                this.logger.warn(`Failed to migrate ${file}: ${e.message}`);
-            }
         }
     }
 
