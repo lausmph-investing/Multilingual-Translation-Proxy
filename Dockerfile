@@ -3,9 +3,11 @@ FROM node:20-alpine
 WORKDIR /app
 
 COPY package.json ./
-RUN npm install --omit=dev
+RUN apk add --no-cache --virtual .build-deps python3 make g++ \
+ && npm install --omit=dev \
+ && apk del .build-deps
 
-COPY server.js clean_cache.js config.example.json translation_corrections.example.json ./
+COPY server.js clean_cache.js cache_store.js config.example.json translation_corrections.example.json ./
 COPY images ./images
 
 ENV NODE_ENV=production

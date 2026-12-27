@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { URL } = require('url');
 const http = require('http');
 const https = require('https');
+const { SqliteCacheStore } = require('./cache_store');
 
 // -----------------------------------------------------------
 // --- 日志与实时日志流 (Ring Buffer + SSE) ---
@@ -477,9 +478,10 @@ function compileConfigFromRaw(raw, configPath) {
         cache: {
             dir: resolvePathFromBase(process.env.CACHE_DIR || rawCache.dir || './cache', configDir),
             correctionsFile: resolvePathFromBase(process.env.CORRECTIONS_FILE || rawCache.correctionsFile || './translation_corrections.json', configDir),
-            cleanupThreshold: Number(rawCache.cleanupThreshold || 600000),
+            cleanupThreshold: rawCache.cleanupThreshold !== undefined ? Number(rawCache.cleanupThreshold) : 0,
+            hotCacheSize: Math.max(1000, Number(process.env.HOT_CACHE_SIZE || rawCache.hotCacheSize || 100000)),
             maxPhraseLength: Number(rawCache.maxPhraseLength || 3000),
-            saveIntervalMs: Number(rawCache.saveIntervalMs || 3600000)
+            saveIntervalMs: Number(rawCache.saveIntervalMs || 300000)
         },
         sites,
         languages
@@ -602,10 +604,9 @@ async function saveAndReloadConfig(nextRaw) {
 }
 
 // -----------------------------------------------------------
-// --- 缓存与纠错字典 (按语言脏标记增量定时持久化) ---
+// --- 缓存与纠错字典 (SQLite 磁盘持久化 + 有界内存 LRU 热缓存) ---
 // -----------------------------------------------------------
-let globalTranslationCache = {};
-const dirtyLangs = new Set();
+let cacheStore = null;
 let translationCorrections = {};
 let rawCorrectionsObject = {};
 
@@ -614,97 +615,45 @@ function normalizeCacheKey(text) {
 }
 
 async function loadPhraseCache() {
-    let loadedCount = 0;
-    let failedCount = 0;
     try {
-        await fs.mkdir(CONFIG.cache.dir, { recursive: true });
-        const files = await fs.readdir(CONFIG.cache.dir);
-        for (const file of files) {
-            if (!file.endsWith('.json')) continue;
-            const lang = file.slice(0, -5);
-            const filePath = path.join(CONFIG.cache.dir, file);
-            try {
-                const data = await fs.readFile(filePath, 'utf-8');
-                const parsed = JSON.parse(data);
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                    globalTranslationCache[lang] = parsed;
-                    loadedCount++;
-                } else {
-                    failedCount++;
-                    logWarn('SYS', `Invalid cache file structure in ${file} (not an object), skipped`);
-                }
-            } catch (fileErr) {
-                failedCount++;
-                logError('SYS', `Failed to load cache file ${file}, skipped: ${fileErr.message}`);
+        cacheStore = new SqliteCacheStore({
+            cacheDir: CONFIG.cache.dir,
+            hotCacheSize: CONFIG.cache.hotCacheSize,
+            cleanupThreshold: CONFIG.cache.cleanupThreshold,
+            logger: {
+                info: (m) => logInfo('CACHE', m),
+                warn: (m) => logWarn('CACHE', m),
+                error: (m) => logError('CACHE', m)
             }
-        }
-        const suffix = failedCount > 0 ? ` (${failedCount} corrupted skipped)` : '';
-        logInfo('SYS', `Cache loaded: ${loadedCount} languages${suffix} (${CONFIG.cache.dir})`);
+        }).init();
+        const langCount = cacheStore.getLanguageCount();
+        logInfo('SYS', `SQLite cache ready: ${langCount} languages (${cacheStore.dbPath}, hot LRU=${CONFIG.cache.hotCacheSize})`);
     } catch (e) {
-        logError('SYS', 'Failed to read cache directory: ' + e.message);
+        logError('SYS', 'Failed to initialize SQLite cache: ' + e.message);
+        throw e;
     }
 }
 
 async function savePhraseCache() {
+    if (!cacheStore) {
+        return { savedLangs: [], skipped: true, reason: 'Cache store not initialized' };
+    }
     if (STATS.isSavingCache) {
         return { savedLangs: [], skipped: true, reason: 'Cache save already in progress' };
     }
-    if (dirtyLangs.size === 0) {
-        return { savedLangs: [], skipped: false };
-    }
 
     STATS.isSavingCache = true;
-    const langsToSave = Array.from(dirtyLangs);
-    dirtyLangs.clear();
-
-    const savedLangs = [];
-    const failedLangs = [];
-    let lastError = null;
-
     try {
-        await fs.mkdir(CONFIG.cache.dir, { recursive: true });
-        for (const lang of langsToSave) {
-            const cache = globalTranslationCache[lang];
-            if (!cache) continue;
-
-            const keys = Object.keys(cache);
-            if (keys.length > CONFIG.cache.cleanupThreshold) {
-                const sorted = keys.sort((a, b) => (cache[a].c || 0) - (cache[b].c || 0));
-                for (let i = 0; i < Math.floor(keys.length * 0.2); i++) {
-                    delete cache[sorted[i]];
-                }
-            }
-
-            const finalPath = path.join(CONFIG.cache.dir, `${lang}.json`);
-            const tmpPath = path.join(CONFIG.cache.dir, `${lang}.json.tmp`);
-            try {
-                await fs.writeFile(tmpPath, JSON.stringify(cache), 'utf-8');
-                await fs.rename(tmpPath, finalPath);
-                savedLangs.push(lang);
-            } catch (langErr) {
-                failedLangs.push(lang);
-                lastError = langErr;
-                await fs.unlink(tmpPath).catch(() => {});
-                logError('CACHE', `Failed to save cache file ${lang}.json: ${langErr.message}`);
-            }
+        const { flushedHits, evicted } = cacheStore.flush({
+            cleanupThreshold: CONFIG.cache.cleanupThreshold
+        });
+        STATS.lastCacheSaveAt = Date.now();
+        if (flushedHits > 0 || evicted > 0) {
+            logInfo('CACHE', `SQLite checkpoint completed (hit counts synced: ${flushedHits}, evicted: ${evicted})`);
         }
-
-        if (failedLangs.length > 0) {
-            failedLangs.forEach(lang => dirtyLangs.add(lang));
-        }
-        if (savedLangs.length > 0) {
-            STATS.lastCacheSaveAt = Date.now();
-            logInfo('CACHE', `Cache persisted (${savedLangs.length} languages: ${savedLangs.join(', ')})`);
-        }
-        if (lastError) {
-            throw lastError;
-        }
-        return { savedLangs, skipped: false };
+        return { savedLangs: flushedHits > 0 ? ['sqlite'] : [], skipped: false, flushedHits, evicted };
     } catch (e) {
-        if (savedLangs.length === 0 && failedLangs.length === 0) {
-            langsToSave.forEach(lang => dirtyLangs.add(lang));
-            logError('CACHE', 'Failed to save cache: ' + e.message);
-        }
+        logError('CACHE', 'Failed to flush SQLite cache: ' + e.message);
         throw e;
     } finally {
         STATS.isSavingCache = false;
@@ -1248,7 +1197,7 @@ if (CONFIG.server.healthCheckPath) {
                 baseDomain: s.baseDomain,
                 sourceLang: s.sourceLang
             })),
-            cachedLanguages: Object.keys(globalTranslationCache).length
+            cachedLanguages: cacheStore ? cacheStore.getLanguageCount() : 0
         });
     });
 }
@@ -1368,10 +1317,6 @@ app.all(/.*/, async (req, res) => {
 
             if (shouldTranslate) {
                 STATS.translatedPages++;
-                if (!globalTranslationCache[targetLangCode]) {
-                    globalTranslationCache[targetLangCode] = {};
-                }
-                const cache = globalTranslationCache[targetLangCode];
 
                 const queue = [];
                 const nodeGroups = [];
@@ -1391,13 +1336,11 @@ app.all(/.*/, async (req, res) => {
                         return;
                     }
 
-                    if (cache[k]) {
-                        const entry = cache[k];
-                        const translatedText = entry.t || entry;
+                    const cachedEntry = cacheStore ? cacheStore.get(targetLangCode, k) : null;
+                    if (cachedEntry) {
                         STATS.phraseCacheHits++;
                         pageCacheHits++;
-                        applyFn(leading + translatedText + trailing);
-                        if (entry.c !== undefined) entry.c++;
+                        applyFn(leading + cachedEntry.t + trailing);
                         return;
                     }
 
@@ -1500,9 +1443,8 @@ app.all(/.*/, async (req, res) => {
                                 }
 
                                 if (t.trim().toLowerCase() !== original.trim().toLowerCase()) {
-                                    if (original.length <= CONFIG.cache.maxPhraseLength) {
-                                        cache[normalizeCacheKey(original)] = { t, c: targets.length };
-                                        dirtyLangs.add(targetLangCode);
+                                    if (original.length <= CONFIG.cache.maxPhraseLength && cacheStore) {
+                                        cacheStore.set(targetLangCode, normalizeCacheKey(original), t, targets.length);
                                     }
                                 }
                             } else {
@@ -1714,15 +1656,15 @@ function createAdminApp() {
     // 状态总览
     adminApp.get('/api/status', requireAdminAuth, (req, res) => {
         const mem = process.memoryUsage();
+        const rawLangStats = cacheStore ? cacheStore.getLangStats() : [];
         let totalPhrases = 0;
-        const langStats = Object.entries(globalTranslationCache).map(([lang, map]) => {
-            const count = map ? Object.keys(map).length : 0;
-            totalPhrases += count;
+        const langStats = rawLangStats.map((row) => {
+            totalPhrases += row.entries;
             return {
-                lang,
-                name: CONFIG.languages[lang]?.name || lang,
-                count,
-                dirty: dirtyLangs.has(lang)
+                lang: row.lang,
+                name: CONFIG.languages[row.lang]?.name || row.lang,
+                count: row.entries,
+                dirty: false
             };
         }).sort((a, b) => b.count - a.count);
 
@@ -1742,7 +1684,7 @@ function createAdminApp() {
                 hitRate,
                 totalPhrases,
                 cachedLanguages: langStats.length,
-                dirtyLanguages: Array.from(dirtyLangs)
+                dirtyLanguages: []
             },
             server: {
                 proxyPort: CONFIG.server.port,
@@ -2006,40 +1948,22 @@ function createAdminApp() {
         }
     });
 
-    // 缓存搜索 / 单条修改 / 单条删除
+    // 缓存搜索 / 单条修改 / 单条删除 (SQLite)
     adminApp.get('/api/cache/search', requireAdminAuth, (req, res) => {
         const lang = String(req.query.lang || '').trim().toLowerCase();
-        const q = String(req.query.q || '').trim().toLowerCase();
+        const q = String(req.query.q || '').trim();
         const limit = Math.min(200, Math.max(1, Number(req.query.limit || 50)));
 
-        if (!lang || !globalTranslationCache[lang]) {
+        if (!lang || !cacheStore) {
             return res.json({ lang, totalInLang: 0, matchedCount: 0, items: [] });
         }
 
-        const cache = globalTranslationCache[lang];
-        const allKeys = Object.keys(cache);
-        const items = [];
-        let matchedCount = 0;
-
-        for (let i = 0; i < allKeys.length; i++) {
-            const k = allKeys[i];
-            const entry = cache[k];
-            const val = typeof entry === 'string' ? entry : (entry?.t || '');
-            const hits = typeof entry === 'object' && entry !== null ? (entry.c || 0) : 0;
-
-            if (!q || k.includes(q) || String(val).toLowerCase().includes(q)) {
-                matchedCount++;
-                if (items.length < limit) {
-                    items.push({ key: k, translation: String(val), hits });
-                }
-            }
-        }
-
+        const { total, items } = cacheStore.search(lang, q, limit);
         return res.json({
             lang,
-            dirty: dirtyLangs.has(lang),
-            totalInLang: allKeys.length,
-            matchedCount,
+            dirty: false,
+            totalInLang: total,
+            matchedCount: items.length,
             items
         });
     });
@@ -2052,13 +1976,11 @@ function createAdminApp() {
         if (!lang || !key || !translation) {
             return res.status(400).json({ error: 'lang, key, and translation are required' });
         }
-        if (!globalTranslationCache[lang]) {
-            globalTranslationCache[lang] = {};
+        const existing = cacheStore ? cacheStore.get(lang, key) : null;
+        const prevCount = existing ? existing.c : 1;
+        if (cacheStore) {
+            cacheStore.set(lang, key, translation, prevCount);
         }
-        const existing = globalTranslationCache[lang][key];
-        const prevCount = (existing && typeof existing === 'object' && existing.c) ? existing.c : 1;
-        globalTranslationCache[lang][key] = { t: translation, c: prevCount };
-        dirtyLangs.add(lang);
 
         logInfo('ADMIN', `Updated cache entry [${lang}] "${key.slice(0, 40)}" -> "${translation.slice(0, 40)}"`);
         return res.json({ ok: true });
@@ -2071,13 +1993,11 @@ function createAdminApp() {
         if (!lang || !key) {
             return res.status(400).json({ error: 'lang and key are required' });
         }
-        if (globalTranslationCache[lang] && globalTranslationCache[lang][key] !== undefined) {
-            delete globalTranslationCache[lang][key];
-            dirtyLangs.add(lang);
+        const deleted = cacheStore ? cacheStore.delete(lang, key) : false;
+        if (deleted) {
             logInfo('ADMIN', `Deleted cache entry [${lang}] "${key.slice(0, 50)}"`);
-            return res.json({ ok: true, deleted: true });
         }
-        return res.json({ ok: true, deleted: false });
+        return res.json({ ok: true, deleted });
     });
 
     return adminApp;
@@ -3569,7 +3489,7 @@ async function bootstrap() {
     await loadPhraseCache();
 
     setInterval(async () => {
-        if (dirtyLangs.size > 0) {
+        if (cacheStore && cacheStore.hasPendingWrites()) {
             await savePhraseCache().catch(() => {});
         }
         // 清理过期的后台会话与登录频控记录

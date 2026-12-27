@@ -1,6 +1,6 @@
-const fs = require('fs/promises');
-const fsSync = require('fs');
+const fs = require('fs');
 const path = require('path');
+const { SqliteCacheStore } = require('./cache_store');
 
 const FG_GREEN = '\x1b[32m';
 const FG_YELLOW = '\x1b[33m';
@@ -21,9 +21,9 @@ function resolveCacheDir() {
         ? path.resolve(process.env.CONFIG_PATH)
         : (dataDir ? path.join(dataDir, 'config.json') : path.join(__dirname, 'config.json'));
 
-    if (fsSync.existsSync(configPath) && fsSync.statSync(configPath).isFile()) {
+    if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
         try {
-            const raw = JSON.parse(fsSync.readFileSync(configPath, 'utf-8'));
+            const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
             if (raw.cache && raw.cache.dir) {
                 const configDir = path.dirname(configPath);
                 return path.isAbsolute(raw.cache.dir)
@@ -44,63 +44,22 @@ function resolveCacheDir() {
 
 const CACHE_DIR = resolveCacheDir();
 
-async function cleanCache() {
+function cleanCache() {
     try {
-        logCyan(`Scanning cache directory (${CACHE_DIR}) for empty, identical, or corrupted entries...`);
+        logCyan(`Checking SQLite cache (${CACHE_DIR})...`);
+        const store = new SqliteCacheStore({
+            cacheDir: CACHE_DIR,
+            hotCacheSize: 1000,
+            logger: { info: logInfo, warn: logWarn, error: logWarn }
+        }).init();
 
-        await fs.mkdir(CACHE_DIR, { recursive: true });
-        const files = await fs.readdir(CACHE_DIR);
-        let totalRemovedCount = 0;
+        const removed = store.cleanInvalid();
+        const stats = store.getLangStats();
+        let total = 0;
+        for (const s of stats) total += s.entries;
+        store.close();
 
-        for (const file of files) {
-            if (!file.endsWith('.json')) continue;
-
-            const filePath = path.join(CACHE_DIR, file);
-            const lang = file.slice(0, -5);
-
-            const rawData = await fs.readFile(filePath, 'utf-8');
-            let cache;
-            try {
-                cache = JSON.parse(rawData);
-            } catch (e) {
-                logWarn(`File ${file} is corrupted JSON, skipping.`);
-                continue;
-            }
-
-            const originalKeys = Object.keys(cache);
-            let removedInFile = 0;
-            const cleanCacheData = {};
-
-            for (const key of originalKeys) {
-                const entry = cache[key];
-
-                // Support both legacy string entries and object entries ({ t, c })
-                let translatedText = typeof entry === 'string' ? entry : (entry ? entry.t : '');
-                translatedText = String(translatedText ?? '').trim();
-
-                const isObjectError = translatedText.includes('[object Object]');
-                const isSameAsOriginal = key.trim().toLowerCase() === translatedText.toLowerCase();
-                const isEmpty = !translatedText;
-
-                if (isEmpty || isObjectError || isSameAsOriginal) {
-                    removedInFile++;
-                } else {
-                    cleanCacheData[key] = entry;
-                }
-            }
-
-            if (removedInFile > 0) {
-                const tmpPath = `${filePath}.tmp`;
-                await fs.writeFile(tmpPath, JSON.stringify(cleanCacheData, null, 2), 'utf-8');
-                await fs.rename(tmpPath, filePath);
-                logInfo(`[${lang}] Cleaned: original=${originalKeys.length}, removed=${removedInFile}, remaining=${Object.keys(cleanCacheData).length}`);
-                totalRemovedCount += removedInFile;
-            } else {
-                logInfo(`[${lang}] Clean (${originalKeys.length} entries)`);
-            }
-        }
-
-        logCyan(`Cache cleanup completed. Total invalid entries removed: ${totalRemovedCount}`);
+        logCyan(`Cache cleanup completed. Languages: ${stats.length}, Total entries: ${total}, Invalid removed: ${removed}`);
     } catch (error) {
         logWarn('Cache cleanup error: ' + error.message);
     }
