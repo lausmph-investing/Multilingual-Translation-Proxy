@@ -142,6 +142,20 @@ class SqliteCacheStore {
         this.hot.set(hk, entry);
     }
 
+    updateLimits({ hotCacheSize, cleanupThreshold } = {}) {
+        if (hotCacheSize !== undefined) {
+            this.hotCacheMax = Math.max(1000, Number(hotCacheSize || 100000));
+            while (this.hot.size > this.hotCacheMax) {
+                const oldestKey = this.hot.keys().next().value;
+                if (oldestKey === undefined) break;
+                this.hot.delete(oldestKey);
+            }
+        }
+        if (cleanupThreshold !== undefined) {
+            this.cleanupThreshold = Math.max(0, Number(cleanupThreshold || 0));
+        }
+    }
+
     get(lang, k) {
         const hk = this._hotKey(lang, k);
         const cached = this.hot.get(hk);

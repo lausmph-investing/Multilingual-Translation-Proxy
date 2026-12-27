@@ -600,6 +600,12 @@ async function saveAndReloadConfig(nextRaw) {
             rejectUnauthorized: CONFIG.server.rejectUnauthorized
         });
     }
+    if (cacheStore) {
+        cacheStore.updateLimits({
+            hotCacheSize: CONFIG.cache.hotCacheSize,
+            cleanupThreshold: CONFIG.cache.cleanupThreshold
+        });
+    }
     return CONFIG;
 }
 
@@ -1796,10 +1802,22 @@ function createAdminApp() {
                 }))
             },
             languages: CONFIG.languages,
+            cache: {
+                hotCacheSize: CONFIG.cache.hotCacheSize,
+                cleanupThreshold: CONFIG.cache.cleanupThreshold,
+                maxPhraseLength: CONFIG.cache.maxPhraseLength,
+                saveIntervalMs: CONFIG.cache.saveIntervalMs
+            },
+            server: {
+                debug: CONFIG.server.debug,
+                accessLog: CONFIG.server.accessLog
+            },
             envOverrides: {
                 apiUrl: Boolean(process.env.TRANSLATION_API_URL),
                 apiKey: Boolean(process.env.TRANSLATION_API_KEY || process.env.TRANSLATION_API_TOKEN),
-                model: Boolean(process.env.TRANSLATION_MODEL)
+                model: Boolean(process.env.TRANSLATION_MODEL),
+                adminPassword: Boolean(process.env.ADMIN_PASSWORD),
+                hotCacheSize: Boolean(process.env.HOT_CACHE_SIZE)
             }
         });
     });
@@ -1930,6 +1948,96 @@ function createAdminApp() {
             const latencyMs = Date.now() - start;
             logWarn('ADMIN', `Translation test failed (${latencyMs}ms): ${e.message}`);
             return res.status(502).json({ error: `Test failed: ${e.message}`, latencyMs });
+        }
+    });
+
+    // 系统与缓存设置热保存（含管理员密码修改）
+    adminApp.put('/api/settings', requireAdminAuth, async (req, res) => {
+        try {
+            const input = req.body || {};
+            const nextRaw = JSON.parse(JSON.stringify(RAW_CONFIG));
+            nextRaw.cache = nextRaw.cache || {};
+            nextRaw.server = nextRaw.server || {};
+            nextRaw.admin = nextRaw.admin || {};
+
+            if (input.hotCacheSize !== undefined) {
+                const v = Number(input.hotCacheSize);
+                if (!Number.isFinite(v) || v < 1000) {
+                    return res.status(400).json({ error: 'hotCacheSize must be >= 1000' });
+                }
+                nextRaw.cache.hotCacheSize = Math.floor(v);
+            }
+            if (input.cleanupThreshold !== undefined) {
+                const v = Number(input.cleanupThreshold);
+                if (!Number.isFinite(v) || v < 0) {
+                    return res.status(400).json({ error: 'cleanupThreshold must be >= 0 (0 = unlimited)' });
+                }
+                nextRaw.cache.cleanupThreshold = Math.floor(v);
+            }
+            if (input.maxPhraseLength !== undefined) {
+                const v = Number(input.maxPhraseLength);
+                if (!Number.isFinite(v) || v < 100) {
+                    return res.status(400).json({ error: 'maxPhraseLength must be >= 100' });
+                }
+                nextRaw.cache.maxPhraseLength = Math.floor(v);
+            }
+            if (input.saveIntervalMs !== undefined) {
+                const v = Number(input.saveIntervalMs);
+                if (!Number.isFinite(v) || v < 10000) {
+                    return res.status(400).json({ error: 'saveIntervalMs must be >= 10000' });
+                }
+                nextRaw.cache.saveIntervalMs = Math.floor(v);
+            }
+            if (input.debug !== undefined) {
+                nextRaw.server.debug = Boolean(input.debug);
+            }
+
+            let passwordChanged = false;
+            if (typeof input.newPassword === 'string' && input.newPassword.length > 0) {
+                if (process.env.ADMIN_PASSWORD) {
+                    return res.status(400).json({
+                        error: 'ADMIN_PASSWORD environment variable is set and overrides config.json. Remove ADMIN_PASSWORD from your container env to manage password in the Web UI.'
+                    });
+                }
+                const currentPassword = String(input.currentPassword || '');
+                if (!timingSafeCompare(currentPassword, CONFIG.admin.password)) {
+                    return res.status(400).json({ error: 'Current admin password is incorrect' });
+                }
+                if (input.newPassword.length < 6) {
+                    return res.status(400).json({ error: 'New password must be at least 6 characters' });
+                }
+                nextRaw.admin.password = input.newPassword;
+                passwordChanged = true;
+            }
+
+            await saveAndReloadConfig(nextRaw);
+
+            if (passwordChanged) {
+                // Keep current session valid, invalidate other sessions
+                const currentToken = parseCookies(req.headers.cookie || '')[ADMIN_COOKIE_NAME];
+                for (const token of Array.from(adminSessions.keys())) {
+                    if (token !== currentToken) adminSessions.delete(token);
+                }
+                logInfo('ADMIN', 'Admin password updated via Web UI (other sessions invalidated)');
+            } else {
+                logInfo('ADMIN', `System/cache settings saved and hot-reloaded (hotCacheSize=${CONFIG.cache.hotCacheSize}, cleanupThreshold=${CONFIG.cache.cleanupThreshold})`);
+            }
+
+            return res.json({
+                ok: true,
+                passwordChanged,
+                cache: {
+                    hotCacheSize: CONFIG.cache.hotCacheSize,
+                    cleanupThreshold: CONFIG.cache.cleanupThreshold,
+                    maxPhraseLength: CONFIG.cache.maxPhraseLength,
+                    saveIntervalMs: CONFIG.cache.saveIntervalMs
+                },
+                server: {
+                    debug: CONFIG.server.debug
+                }
+            });
+        } catch (e) {
+            return res.status(400).json({ error: e.message });
         }
     });
 
@@ -2130,6 +2238,7 @@ function renderAdminHtml() {
     <button class="nav-btn" data-tab="translation" data-i18n="navTranslation">Translation API</button>
     <button class="nav-btn" data-tab="corrections" data-i18n="navCorrections">Glossary</button>
     <button class="nav-btn" data-tab="cache" data-i18n="navCache">Cache Inspector</button>
+    <button class="nav-btn" data-tab="settings" data-i18n="navSettings">System Settings</button>
     <div class="sidebar-footer">
       <button type="button" class="lang-switch-btn" style="width:100%;">EN / 中文</button>
       <button id="logoutBtn" style="width:100%;" data-i18n="logout">Sign Out</button>
@@ -2309,6 +2418,46 @@ function renderAdminHtml() {
         </table>
       </div>
     </section>
+
+    <!-- System Settings -->
+    <section id="tab-settings" class="tab-sec hidden">
+      <div class="page-header">
+        <h2 data-i18n="settingsTitle">System &amp; Cache Settings</h2>
+      </div>
+      <div class="box">
+        <h3 data-i18n="cacheSettingsTitle">SQLite &amp; Hot LRU Cache Limits</h3>
+        <div id="hotCacheEnvWarn" class="box hidden" style="border-color:var(--yellow);color:#fde047;font-size:12px;margin-bottom:12px;"></div>
+        <form id="settingsForm">
+          <div class="grid-2">
+            <div><label data-i18n="lblHotCacheSize">In-Memory Hot LRU Cache Size (entries, &gt;= 1000)</label><input id="setHotCacheSize" type="number" min="1000" required /></div>
+            <div><label data-i18n="lblCleanupThreshold">Max Disk Entries per Language (0 = unlimited)</label><input id="setCleanupThreshold" type="number" min="0" required /></div>
+            <div><label data-i18n="lblMaxPhraseLen">Max Phrase Length to Cache (chars)</label><input id="setMaxPhraseLen" type="number" min="100" required /></div>
+            <div><label data-i18n="lblSaveInterval">WAL &amp; Hit-Count Sync Interval (ms)</label><input id="setSaveInterval" type="number" min="10000" required /></div>
+          </div>
+          <div style="margin-top:12px;">
+            <label class="chk"><input id="setDebug" type="checkbox" /><span data-i18n="lblEnableDebug">Enable Verbose Debug Logs</span></label>
+          </div>
+          <div class="row" style="margin-top:14px;">
+            <button type="submit" class="primary" data-i18n="saveHotReload">Save &amp; Hot Reload</button>
+          </div>
+        </form>
+      </div>
+      <div class="box">
+        <h3 data-i18n="adminPwdTitle">Admin Password</h3>
+        <div id="pwdEnvWarn" class="box hidden" style="border-color:var(--yellow);color:#fde047;font-size:12px;margin-bottom:12px;"></div>
+        <form id="pwdForm">
+          <div class="grid-2">
+            <div><label data-i18n="lblCurPwd">Current Password</label><input id="setCurPwd" type="password" autocomplete="current-password" required /></div>
+            <div></div>
+            <div><label data-i18n="lblNewPwd">New Password (min 6 chars)</label><input id="setNewPwd" type="password" autocomplete="new-password" minlength="6" required /></div>
+            <div><label data-i18n="lblConfirmPwd">Confirm New Password</label><input id="setConfirmPwd" type="password" autocomplete="new-password" minlength="6" required /></div>
+          </div>
+          <div class="row" style="margin-top:14px;">
+            <button type="submit" class="primary" id="btnSavePwd" data-i18n="updatePwdBtn">Update Admin Password</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -2392,6 +2541,24 @@ const I18N = {
     navTranslation: 'Translation API',
     navCorrections: 'Glossary',
     navCache: 'Cache Inspector',
+    navSettings: 'System Settings',
+    settingsTitle: 'System & Cache Settings',
+    cacheSettingsTitle: 'SQLite & Hot LRU Cache Limits',
+    lblHotCacheSize: 'In-Memory Hot LRU Cache Size (entries, >= 1000)',
+    lblCleanupThreshold: 'Max Disk Entries per Language (0 = unlimited)',
+    lblMaxPhraseLen: 'Max Phrase Length to Cache (chars)',
+    lblSaveInterval: 'WAL & Hit-Count Sync Interval (ms)',
+    lblEnableDebug: 'Enable Verbose Debug Logs',
+    adminPwdTitle: 'Admin Password',
+    lblCurPwd: 'Current Password',
+    lblNewPwd: 'New Password (min 6 chars)',
+    lblConfirmPwd: 'Confirm New Password',
+    updatePwdBtn: 'Update Admin Password',
+    pwdMismatch: 'New password and confirmation do not match',
+    settingsSaved: 'System & cache settings saved and hot-reloaded',
+    pwdUpdated: 'Admin password updated (other sessions signed out)',
+    pwdEnvWarn: 'Notice: ADMIN_PASSWORD environment variable is currently set and overrides config.json. Remove ADMIN_PASSWORD from your container/Portainer env to change the password here.',
+    hotCacheEnvWarn: 'Notice: HOT_CACHE_SIZE environment variable is currently set and overrides config.json.',
     toggleDebug: 'Toggle Debug Logs',
     reloadGlossary: 'Reload Glossary',
     saveCacheDisk: 'Checkpoint SQLite',
@@ -2559,6 +2726,24 @@ const I18N = {
     navTranslation: '翻译服务',
     navCorrections: '人工纠错',
     navCache: '缓存管理',
+    navSettings: '系统设置',
+    settingsTitle: '系统与缓存设置',
+    cacheSettingsTitle: 'SQLite 磁盘缓存与内存 LRU 热缓存上限',
+    lblHotCacheSize: '有界内存 LRU 热缓存上限（条数，>= 1000）',
+    lblCleanupThreshold: '单语种磁盘缓存条数上限（0 = 不限制）',
+    lblMaxPhraseLen: '单条允许缓存的最大字符数',
+    lblSaveInterval: '统计计数与 WAL 自动同步间隔（ms）',
+    lblEnableDebug: '开启详细调试日志 (debug)',
+    adminPwdTitle: '修改管理员密码',
+    lblCurPwd: '当前密码',
+    lblNewPwd: '新密码（至少 6 位）',
+    lblConfirmPwd: '确认新密码',
+    updatePwdBtn: '更新管理员密码',
+    pwdMismatch: '两次输入的新密码不一致',
+    settingsSaved: '系统与缓存设置已保存并热生效',
+    pwdUpdated: '管理员密码已更新（其他设备登录态已失效）',
+    pwdEnvWarn: '提示：当前容器设置了 ADMIN_PASSWORD 环境变量，它会覆盖 config.json 中的密码。如需在后台直接改密码，请先在 Portainer Stack 中删掉 ADMIN_PASSWORD 环境变量。',
+    hotCacheEnvWarn: '提示：当前容器设置了 HOT_CACHE_SIZE 环境变量，它会覆盖 config.json 中的设置。',
     toggleDebug: '切换调试日志',
     reloadGlossary: '重载纠错字典',
     saveCacheDisk: '同步统计并合并 WAL',
@@ -3038,6 +3223,7 @@ async function loadConfig() {
     state.lastEnv = d.envOverrides;
     renderSitesTable();
     fillTranslationForm(d.translation, d.envOverrides);
+    fillSettingsForm(d.cache, d.server, d.envOverrides);
     populateLangSelects();
   } catch (err) { toast(err.message, true); }
 }
@@ -3350,6 +3536,67 @@ $('btnTestTrans').addEventListener('click', async () => {
   } finally {
     btn.disabled = false; btn.textContent = t('sendTest');
   }
+});
+
+function fillSettingsForm(cacheCfg, serverCfg, envOverrides) {
+  if (!cacheCfg) return;
+  $('setHotCacheSize').value = cacheCfg.hotCacheSize ?? 100000;
+  $('setCleanupThreshold').value = cacheCfg.cleanupThreshold ?? 0;
+  $('setMaxPhraseLen').value = cacheCfg.maxPhraseLength ?? 3000;
+  $('setSaveInterval').value = cacheCfg.saveIntervalMs ?? 300000;
+  $('setDebug').checked = Boolean(serverCfg && serverCfg.debug);
+
+  if (envOverrides && envOverrides.hotCacheSize) {
+    $('hotCacheEnvWarn').textContent = t('hotCacheEnvWarn');
+    $('hotCacheEnvWarn').classList.remove('hidden');
+  } else {
+    $('hotCacheEnvWarn').classList.add('hidden');
+  }
+
+  if (envOverrides && envOverrides.adminPassword) {
+    $('pwdEnvWarn').textContent = t('pwdEnvWarn');
+    $('pwdEnvWarn').classList.remove('hidden');
+    $('btnSavePwd').disabled = true;
+  } else {
+    $('pwdEnvWarn').classList.add('hidden');
+    $('btnSavePwd').disabled = false;
+  }
+}
+
+$('settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/settings', {
+      method: 'PUT',
+      body: {
+        hotCacheSize: Number($('setHotCacheSize').value),
+        cleanupThreshold: Number($('setCleanupThreshold').value),
+        maxPhraseLength: Number($('setMaxPhraseLen').value),
+        saveIntervalMs: Number($('setSaveInterval').value),
+        debug: $('setDebug').checked
+      }
+    });
+    toast(t('settingsSaved'));
+    loadDashboard();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('pwdForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const cur = $('setCurPwd').value;
+  const np = $('setNewPwd').value;
+  const cp = $('setConfirmPwd').value;
+  if (np !== cp) { toast(t('pwdMismatch'), true); return; }
+  try {
+    await api('/api/settings', {
+      method: 'PUT',
+      body: { currentPassword: cur, newPassword: np }
+    });
+    $('setCurPwd').value = '';
+    $('setNewPwd').value = '';
+    $('setConfirmPwd').value = '';
+    toast(t('pwdUpdated'));
+  } catch (err) { toast(err.message, true); }
 });
 
 async function loadCorrections() {
